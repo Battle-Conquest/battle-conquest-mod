@@ -23,7 +23,7 @@ import logging
 
 from battle_conquest.i18n import tr, variants
 
-from battle_conquest import mod_updates
+from battle_conquest import mod_installer, mod_updates
 from battle_conquest.report_sender import at_garage
 
 _logger = logging.getLogger('battle_conquest.notices')
@@ -127,6 +127,10 @@ class Notices(object):
         self._garage = garage
         self._updates_said = set()
         self._update_pending = False
+        self._installer = mod_installer.create(site)
+        self._installer_pending = False
+        self._installer_said = None
+        self._offered_install = None
 
     def install(self):
         holder = _actions_handlers()
@@ -142,6 +146,7 @@ class Notices(object):
         if getattr(self._account, 'account', None):
             self._account_changed()
         self._schedule_update()
+        self._watch_installer()
 
     def _wrap(self, original):
 
@@ -160,6 +165,9 @@ class Notices(object):
             if name == mod_updates.ACTION:
                 from battle_conquest.site_link import open_url
                 open_url(self._site.page)
+                return None
+            if isinstance(name, basestring) and name.startswith(mod_updates.INSTALL_ACTION):
+                self._install_update(name[len(mod_updates.INSTALL_ACTION):])
                 return None
             return original(handlers, *args, **kwargs)
 
@@ -213,24 +221,72 @@ class Notices(object):
         self._linked = linked
 
     def _schedule_update(self):
-        update = getattr(self._site, 'mod_update', None)
-        target = update.get('target_version') if update else None
-        if target and target not in self._updates_said and not self._update_pending:
+        offer = self._update_offer()
+        if offer and offer not in self._updates_said and not self._update_pending:
             self._update_pending = True
             self._session.callback(_DELAY, self._update_notice)
 
+    def _update_offer(self):
+        update = getattr(self._site, 'mod_update', None)
+        if not update or not update['target_version']:
+            return None
+        approved = (mod_updates.approved_target(update)
+                    if self.clickable and self._installer and self._destinations.linked else None)
+        return update['target_version'], approved, self._destinations.current if approved else None
+
     def _update_notice(self):
         self._update_pending = False
-        update = getattr(self._site, 'mod_update', None)
-        target = update.get('target_version') if update else None
-        if not target or target in self._updates_said:
+        offer = self._update_offer()
+        if not offer or offer in self._updates_said:
             return
         # Account.account remembers the last login even during battle. Ask
         # for the current garage entity before pushing, and retry on return.
-        if self._garage() and self._push(mod_updates.notice(update, self.clickable), warning=True):
-            self._updates_said.add(target)
+        approved = offer[1]
+        if self._garage() and self._push(
+                mod_updates.notice(self._site.mod_update, self.clickable, approved), warning=True):
+            self._updates_said.add(offer)
+            if approved:
+                self._offered_install = offer[1:]
         else:
             self._schedule_update()
+
+    def _install_update(self, target):
+        offer = self._update_offer()
+        if (not self._garage() or not offer or offer[1] != target
+                or self._offered_install != (target, self._destinations.current)):
+            self._push(tr(u'%sThis update is no longer available from the garage.') % PREFIX
+                       + u' ' + mod_updates.manual_action(), warning=True)
+            return
+        self._installer.start(self._site.mod_update['installed_version'], target)
+        self._watch_installer()
+
+    def _watch_installer(self):
+        if self._installer and not self._installer_pending:
+            self._installer_pending = True
+            self._session.callback(_DELAY, self._installer_status)
+
+    def _installer_status(self):
+        self._installer_pending = False
+        status = self._installer.status()
+        pending = status and status != self._installer_said and not self._installer.seen(status)
+        if pending and self._garage():
+            phase, version = status[1:]
+            messages = {
+                'preparing': u'Preparing update %s.',
+                'ready': u'Update %s is ready. Close World of Tanks to install it.',
+                'installed': u'Update %s installed.',
+                'failed': u'Update %s could not be installed.',
+            }
+            text = PREFIX + tr(messages[phase]) % version
+            if phase == 'failed' and self.clickable:
+                text += u' ' + mod_updates.manual_action()
+            if self._push(text, warning=phase == 'failed'):
+                self._installer_said = status
+                pending = False
+                if phase in ('installed', 'failed'):
+                    self._installer.acknowledge(status)
+        if pending or self._installer.running:
+            self._watch_installer()
 
 
 def install(session, site, destinations, account, page=None):

@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +36,7 @@ def main():
     try:
         with zipfile.ZipFile(sys.argv[1]) as archive:
             names = archive.namelist()
+            package_id = ET.fromstring(archive.read('meta.xml')).findtext('id')
             stored = all(info.compress_type == zipfile.ZIP_STORED for info in archive.infolist())
             archive.extractall(workdir)
         res = os.path.join(workdir, 'res')
@@ -77,6 +79,11 @@ def main():
               os.path.dirname(battle_conquest.__file__) == os.path.join(res, 'scripts', 'client', 'battle_conquest'))
         check('the entry point started the mod', entry._loaded is battle_conquest and battle_conquest._session is not None)
         check('the entry point carries the released version', entry.__version__ == battle_conquest.VERSION)
+        has_installer = 'res/scripts/client/battle_conquest/_windows_installer.pyc' in names
+        if has_installer:
+            from battle_conquest._windows_installer import SCRIPT
+            check('the Windows installer ships in the compiled public mod',
+                  package_id == 'eu.battle-conquest' and 'function Invoke-BattleConquestUpdate' in SCRIPT)
 
         entry.fini()
         check('the entry point stops the mod', entry._loaded is None)

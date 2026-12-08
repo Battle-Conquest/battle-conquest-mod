@@ -16,7 +16,7 @@ TESTER = release.REPO / 'tester' / 'battle_conquest'
 
 
 def stage_tester(stage: Path, version: str) -> Path:
-    package = release.stage_package(stage, version)
+    package = release.stage_package(stage, version, include_updater=False)
     for source in TESTER.glob('*.py'):
         shutil.copy2(source, package / source.name)
     init = package / '__init__.py'

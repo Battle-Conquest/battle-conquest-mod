@@ -19,7 +19,7 @@ except ImportError:
 
 REGION = region_of(_REALM)
 
-_DEFAULT_SITE = 'https://battle-conquest.eu'
+OFFICIAL_SITE = 'https://battle-conquest.eu'
 
 # Overridden two ways, neither of which puts a LAN address in the repository.
 #
@@ -35,7 +35,7 @@ except ImportError:
 SITE = (
     getattr(local_settings, 'SITE', None)
     or os.environ.get('BATTLE_CONQUEST_SITE')
-    or _DEFAULT_SITE
+    or OFFICIAL_SITE
 ).rstrip('/')
 
 API_TIMEOUT = 10.0

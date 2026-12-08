@@ -66,10 +66,13 @@ def python27(given: str | None) -> list[str]:
     raise SystemExit('Python 2.7 not found; pass --python27')
 
 
-def stage_package(stage: Path, version: str) -> Path:
+def stage_package(stage: Path, version: str, *, include_updater: bool = True) -> Path:
     """The package's sources in a scratch tree, with the release's version in it."""
     package = stage / 'battle_conquest'
     shutil.copytree(SRC, package, ignore=shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__', *EXCLUDED))
+    if include_updater:
+        script = (REPO / 'tools' / 'update_installer.ps1').read_text(encoding='ascii')
+        (package / '_windows_installer.py').write_text('SCRIPT = %r\n' % script, encoding='ascii')
     init = package / '__init__.py'
     text = init.read_text(encoding='utf-8')
     text, count = re.subn(r"^VERSION = '[^']*'$", f"VERSION = '{version}'", text, flags=re.M)
