@@ -63,6 +63,7 @@ from checks.owner_migration_review import (check_legacy_unlink_race, check_legac
                                            check_legacy_unlink_owner_scope)
 from checks.queue_write_review import check_owner_capture_write_failure, check_owner_enrichment_write_failure
 from checks.engine import FakeBigWorld
+from checks.mod_installer import check_mod_installer, check_update_impact
 from checks.mod_updates import (check_mod_updates_contract, check_mod_updates_garage,
                                 check_mod_updates_teardown)
 from checks.fakes import ORIGINAL_POST_RESULT, FakeBattleResultsService
@@ -252,6 +253,8 @@ def main():
         check_mod_updates_contract()
         check_mod_updates_garage()
         check_mod_updates_teardown()
+        check_mod_installer()
+        check_update_impact()
         check_results_dict_paths()
         check_results_dict_search()
         check_results_dict_cycle()

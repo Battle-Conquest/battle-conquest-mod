@@ -16,12 +16,12 @@ TESTER = release.REPO / 'tester' / 'battle_conquest'
 
 
 def stage_tester(stage: Path, version: str) -> Path:
-    package = release.stage_package(stage, version)
+    package = release.stage_package(stage, version, include_updater=False)
     for source in TESTER.glob('*.py'):
         shutil.copy2(source, package / source.name)
     init = package / '__init__.py'
     text = init.read_text(encoding='utf-8')
-    anchor = '        notices.install(_session, site, places, player, page)'
+    anchor = '        notices.install(_session, site, places, player, page, reload_update=reload_update)'
     if text.count(anchor) != 1:
         raise SystemExit('tester installation anchor missing or ambiguous')
     text = text.replace(anchor, anchor + '\n        from battle_conquest import catalog_tester\n'

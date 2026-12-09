@@ -1,35 +1,208 @@
-"""Battle-Conquest for World of Tanks: the released mod's entry point.
-
-Packaged by tools/build_release.py into scripts/client/gui/mods/ of the
-.wotmod, beside the battle_conquest package in scripts/client/battle_conquest/.
-The client's mod loader imports this module and calls init() and fini(); everything else
-is the package, loaded once, with no source watching (that is the dev
-bootstrap's, dev/mod_battle_conquest_dev.py.in).
-"""
+"""Stable entry point and verified Python-only package loader."""
+import hashlib
+import imp
+import io
+import json
 import logging
+import marshal
+import os
+import sys
+import zipfile
 
 # The released version, written in by tools/build_release.py. Error reporters
 # read it off this module (`__version__`), which is the only thing they can see
 # of a mod: they name it by this file and read nothing of the package.
 __version__ = '0.0.0'
+_PACKAGED_VERSION = __version__
 
 _logger = logging.getLogger('battle_conquest.bootstrap')
 
+_PACKAGE = 'battle_conquest'
+_MEMBERS = 'res/scripts/client/'
+_LIMIT = 32 * 1024 * 1024
 _loaded = None
+_finder = None
+_generation = 0
+
+
+class PackageFinder(object):
+    """Serve the entire Python namespace from one verified, immutable snapshot."""
+
+    def __init__(self, path, digest):
+        with open(path, 'rb') as handle:
+            data = handle.read(_LIMIT + 1)
+        if len(data) > _LIMIT or hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError('staged package digest does not match the release receipt')
+        self._archive = zipfile.ZipFile(io.BytesIO(data))
+        names = self._archive.namelist()
+        self._names = set(names)
+        if len(self._names) != len(names) or _MEMBERS + _PACKAGE + '/__init__.pyc' not in self._names:
+            self.close()
+            raise ValueError('invalid staged Python package')
+
+    def close(self):
+        self._archive.close()
+
+    def impact(self):
+        info = self._archive.getinfo(_MEMBERS + _PACKAGE + '/update-impact.json')
+        if info.compress_type != zipfile.ZIP_STORED or info.file_size > 65536:
+            raise ValueError('invalid staged impact manifest')
+        return json.loads(self._archive.read(info))
+
+    def find_module(self, name, path=None):
+        if name == _PACKAGE or name.startswith(_PACKAGE + '.'):
+            base = _MEMBERS + name.replace('.', '/')
+            if base + '/__init__.pyc' in self._names or base + '.pyc' in self._names:
+                return self
+        return None
+
+    def load_module(self, name):
+        if name in sys.modules:
+            return sys.modules[name]
+        base = _MEMBERS + name.replace('.', '/')
+        package_member = base + '/__init__.pyc'
+        is_package = package_member in self._names
+        member = package_member if is_package else base + '.pyc'
+        if member not in self._names:
+            raise ImportError('module absent from staged package: %s' % name)
+        info = self._archive.getinfo(member)
+        if info.compress_type != zipfile.ZIP_STORED or info.file_size > _LIMIT:
+            raise ImportError('invalid staged bytecode: %s' % name)
+        data = self._archive.read(info)
+        if data[:4] != imp.get_magic():
+            raise ImportError('unsupported staged bytecode: %s' % name)
+        module = imp.new_module(name)
+        module.__loader__ = self
+        module.__file__ = member
+        module.__package__ = name if is_package else name.rpartition('.')[0]
+        if is_package:
+            # Missing modules must not fall through to the older game's resource tree.
+            module.__path__ = []
+        sys.modules[name] = module
+        try:
+            exec marshal.loads(data[8:]) in module.__dict__
+        except Exception:
+            del sys.modules[name]
+            raise
+        return module
+
+
+def _purge():
+    for name in list(sys.modules):
+        if name == _PACKAGE or name.startswith(_PACKAGE + '.'):
+            del sys.modules[name]
+
+
+def _load(expected):
+    global _loaded
+    module = __import__(_PACKAGE)
+    if module.VERSION != expected:
+        raise ValueError('loaded package version differs from the requested version')
+    module.start(_generation, reload_update=_reload_update)
+    _loaded = module
+
+
+def _use(finder):
+    global _finder
+    if _finder is not None:
+        sys.meta_path.remove(_finder)
+    _finder = finder
+    if finder is not None:
+        sys.meta_path.insert(0, finder)
+
+
+def _can_reload():
+    return _loaded is not None and _loaded.can_reload()
+
+
+def _activate_update(path, digest, version):
+    global __version__, _generation
+    try:
+        candidate = PackageFinder(path, digest)
+    except Exception:
+        _logger.exception('could not verify the staged update %s', version)
+        return False
+    try:
+        from battle_conquest._release_impact import IMPACT
+        from battle_conquest.update_impact import allows_reload
+        if not allows_reload(IMPACT, candidate.impact()):
+            raise ValueError('the staged update changes resources that need a restart')
+    except Exception:
+        candidate.close()
+        _logger.exception('staged update %s needs a restart', version)
+        return False
+    if not _can_reload():
+        candidate.close()
+        _logger.info('hot update %s deferred because a game hook cannot be restored', version)
+        return False
+    try:
+        restored = _loaded.stop()
+    except Exception:
+        candidate.close()
+        _logger.exception('could not stop the running package')
+        return False
+    if not restored:
+        candidate.close()
+        _logger.warning('hot update %s deferred because a game hook was not restored', version)
+        return False
+    previous = _finder
+    _loaded_version = __version__
+    _purge()
+    _use(candidate)
+    _generation += 1
+    try:
+        _load(version)
+    except Exception:
+        _logger.exception('hot update %s failed, restoring %s', version, _loaded_version)
+        _purge()
+        _use(previous)
+        candidate.close()
+        _load(_loaded_version)
+        return None  # The candidate failed to start, so keep the old package on disk too.
+    __version__ = version
+    if previous is not None:
+        previous.close()
+    _logger.info('hot update %s applied', version)
+    return True
+
+
+def _reload_update(path, digest, version, cancel=None):
+    if cancel is None:
+        return _activate_update(path, digest, version)
+    try:
+        with open(cancel, 'wb'):
+            pass
+    except IOError:
+        _logger.exception('could not protect the staged package during a reload')
+        return False
+    try:
+        applied = _activate_update(path, digest, version)
+    except Exception:
+        _logger.exception('could not recover from the failed hot update %s', version)
+        return None
+    if applied is not None:
+        try:
+            os.remove(cancel)
+        except OSError:
+            _logger.exception('could not authorize replacing the mod file at shutdown')
+            return None
+    return applied
+
+
+_reload_update.can_reload = _can_reload
 
 
 def init():
-    global _loaded
+    if _loaded is not None:
+        return
     try:
-        import battle_conquest
-        battle_conquest.start()
-        _loaded = battle_conquest
+        _load(__version__)
     except Exception:
         _logger.exception('Battle-Conquest failed to start')
 
 
 def fini():
-    global _loaded
+    global __version__, _loaded
     if _loaded is None:
         return
     try:
@@ -38,3 +211,9 @@ def fini():
         _logger.exception('Battle-Conquest failed to stop')
     finally:
         _loaded = None
+        if _finder is not None:
+            previous = _finder
+            _use(None)
+            _purge()
+            previous.close()
+        __version__ = _PACKAGED_VERSION

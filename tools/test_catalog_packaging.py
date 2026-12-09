@@ -32,6 +32,9 @@ class CataloguePackagingTest(unittest.TestCase):
             self.assertNotIn('catalog_tester', (public_package / '__init__.py').read_text())
             self.assertEqual(len(list(private_package.glob('catalog_*.py'))), 3)
             self.assertIn('catalog_tester.install(', (private_package / '__init__.py').read_text())
+            self.assertTrue((public_package / '_windows_installer.py').is_file())
+            self.assertFalse((private_package / '_windows_installer.py').exists())
+            self.assertFalse((build_release.SRC / '_windows_installer.py').exists())
             for source in build_release.SRC.rglob('*.py'):
                 relative = source.relative_to(build_release.SRC)
                 if relative.name != '__init__.py' and source.name not in build_release.EXCLUDED:

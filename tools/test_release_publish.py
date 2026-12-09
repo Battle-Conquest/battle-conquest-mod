@@ -6,7 +6,9 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
+import build_release
 import release_publish as publisher
 import release_state as shared
 import release as manual
@@ -121,6 +123,37 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertFalse(target["draft"])
         self.assertEqual(hub.writes[0][1]["draft"], True)
         self.assertEqual(hub.writes[-1][1], {"draft": False, "make_latest": "true"})
+
+    def test_receipt_describes_the_exact_package_uploaded(self):
+        manifest = build_release.release_impact(build_release.SRC)
+        with zipfile.ZipFile(self.files[0], 'a') as package:
+            package.writestr(build_release.IMPACT_MEMBER, json.dumps(manifest))
+        with patch.object(build_release, 'DIST', self.root):
+            build_release.bundle(self.files[0], '1.2.2')
+        hub = GitHub()
+        self.publish(hub)
+        receipt = hub.records['v1.2.2']
+        self.assertEqual(receipt['impact'], manifest)
+        self.assertEqual(receipt['files'][self.files[0].name], hashlib.sha256(self.files[0].read_bytes()).hexdigest())
+
+    def test_manual_draft_also_carries_an_installer_receipt(self):
+        manifest = build_release.release_impact(build_release.SRC)
+        with zipfile.ZipFile(self.files[0], 'a') as package:
+            package.writestr(build_release.IMPACT_MEMBER, json.dumps(manifest))
+        with patch.object(build_release, 'DIST', self.root):
+            build_release.bundle(self.files[0], '1.2.2')
+        dist = self.root / 'dist'
+        dist.mkdir()
+        for path in self.files:
+            (dist / path.name).write_bytes(path.read_bytes())
+        with patch.object(manual, 'REPO', str(self.root)), patch.object(manual, 'run') as command:
+            manual.publish('1.2.2', 'Reviewed notes')
+        receipt_path = dist / shared.RECEIPT
+        self.assertIn(str(receipt_path), command.call_args.args[0])
+        receipt = json.loads(receipt_path.read_text())
+        self.assertEqual(receipt['impact'], manifest)
+        self.assertEqual(receipt['game_version'], build_release.GAME_VERSION)
+        self.assertEqual(receipt['files'][self.files[1].name], hashlib.sha256(self.files[1].read_bytes()).hexdigest())
 
     def test_completed_plan_is_idempotent_for_both_release_types(self):
         for testing in (False, True):

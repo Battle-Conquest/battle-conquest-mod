@@ -62,6 +62,24 @@ Do not leave multiple active versions of the shared dependency. Restart, check
 the card and account link, then verify that a battle reaches the site once.
 Without OpenWG, battle capture still works and the detailed window is the fallback.
 
+On Windows, a linked public installation can also offer **Install version
+X.Y.Z** in the garage. The action uses the version approved
+on WGMods and checks the corresponding stable GitHub ZIP against its release
+receipt. The garage describes what changed and whether a restart is needed.
+If the change can be applied while WoT is open, the verified Python code is
+loaded in the garage and the package on disk is replaced when you later close
+the game. The loader, game resources, shared dependencies and unavailable
+impact information require a restart. In that case, click once, wait for the
+ready notification, and fully close WoT. The updater replaces the existing mod
+file in place, so its filename can still show the previous version.
+
+The manual download remains available if an automatic installation cannot use
+the current game folder or the installed shared Gameface package. If you need
+to roll back after a successful update, close WoT, then use the latest
+`previous-*.wotmod.bak` under `mods/configs/battle_conquest/update/` to replace
+the updated Battle-Conquest package, keeping its `.wotmod` filename. Leave a
+single active Battle-Conquest package in the game folder.
+
 Maintainers: submit the complete tested ZIP to WGMods, with its installation
 instructions and SHA-256; see [the submission checklist](RELEASING.md#wgmods-submission).
 

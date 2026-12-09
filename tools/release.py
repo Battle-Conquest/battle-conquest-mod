@@ -18,7 +18,9 @@ Runs on Python 3. The checks it calls run on the client's Python 2.7, which it
 finds the way `build_release.py` does.
 """
 import argparse
+import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -186,9 +188,15 @@ def publish(version, notes):
     A draft: a build is only published once it has captured a battle in a real
     client, which no check here can stand in for.
     """
-    from build_release import GAME_VERSION
+    from build_release import GAME_VERSION, release_receipt
     from bundle_check import check_bundle
-    check_bundle(os.path.join(REPO, ARCHIVE % version), os.path.join(REPO, WOTMOD % version), GAME_VERSION)
+    from release_state import RECEIPT
+    package = Path(REPO, WOTMOD % version)
+    bundle = Path(REPO, ARCHIVE % version)
+    check_bundle(bundle, package, GAME_VERSION)
+    receipt = package.with_name(RECEIPT)
+    receipt.write_text(json.dumps(release_receipt(package, bundle, GAME_VERSION), indent=2) + '\n',
+                       encoding='utf-8')
     run(['git', 'add', '--', 'CHANGELOG.md'])
     run(['git', 'commit', '-m', 'chore(release): %s' % version])
     run(['git', 'tag', '-a', 'v%s' % version, '-m', version])
@@ -197,7 +205,7 @@ def publish(version, notes):
     os.close(handle)
     with open(path, 'w', encoding='utf-8') as out:
         out.write(notes)
-    run(['gh', 'release', 'create', 'v%s' % version, WOTMOD % version, ARCHIVE % version,
+    run(['gh', 'release', 'create', 'v%s' % version, WOTMOD % version, ARCHIVE % version, str(receipt),
          '--title', version, '--notes-file', path, '--draft'])
     os.unlink(path)
 

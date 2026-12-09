@@ -5,6 +5,7 @@ from battle_conquest.i18n import tr
 import re
 
 ACTION = 'battle_conquest.update'
+INSTALL_ACTION = 'battle_conquest.install_update.'
 
 
 def version(value):
@@ -18,6 +19,14 @@ def version(value):
 
 def numbers(value):
     return tuple(int(part) for part in value.split('.'))
+
+
+def approved_target(update):
+    if update:
+        approved = update['wgmods_version']
+        if approved and numbers(approved) > numbers(update['installed_version']):
+            return approved
+    return None
 
 
 def read(response, installed):
@@ -63,8 +72,17 @@ def text(update, installed=''):
     return tr(u'Mod version: %s. %s. No newer known version.') % (installed, sources)
 
 
-def notice(update, clickable):
+def manual_action():
+    return u'<a href="event:%s">%s</a>' % (ACTION, tr(u'Update my mod'))
+
+
+def notice(update, clickable, approved=None, impact=None):
     detail = text(update, update['installed_version'])
-    action = (u'<a href="event:%s">%s</a>' % (ACTION, tr(u'Update my mod')) if clickable
+    action = (manual_action() if clickable
               else tr(u'Open the mod settings and click Open to update your mod on the site.'))
+    if clickable and approved:
+        description = tr(u'Version %s: %s') % (approved, impact or tr(u'WoT restart required.'))
+        action = u'%s <a href="event:%s%s">%s</a> %s' % (
+            description, INSTALL_ACTION, approved,
+            tr(u'Install version %s') % approved, action)
     return u'Battle-Conquest: %s %s' % (detail, action)

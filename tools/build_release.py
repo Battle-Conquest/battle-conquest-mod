@@ -28,6 +28,8 @@ Runs on Python 3; compiling needs the client's Python 2.7 (--python27).
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -56,6 +58,8 @@ DESCRIPTION = 'Sends your battles to Battle-Conquest, for the tournaments and qu
 EXCLUDED = {'local_settings.py'}
 
 VERSION = re.compile(r'^\d+\.\d+\.\d+$')
+IMPACT_MEMBER = 'res/scripts/client/battle_conquest/update-impact.json'
+INSTALLER = REPO / 'tools' / 'update_installer.ps1'
 
 
 def python27(given: str | None) -> list[str]:
@@ -66,10 +70,16 @@ def python27(given: str | None) -> list[str]:
     raise SystemExit('Python 2.7 not found; pass --python27')
 
 
-def stage_package(stage: Path, version: str) -> Path:
+def stage_package(stage: Path, version: str, *, include_updater: bool = True) -> Path:
     """The package's sources in a scratch tree, with the release's version in it."""
     package = stage / 'battle_conquest'
     shutil.copytree(SRC, package, ignore=shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__', *EXCLUDED))
+    if include_updater:
+        impact = release_impact(package)
+        (package / '_release_impact.py').write_text('IMPACT = %r\n' % impact, encoding='ascii')
+        (package / 'update-impact.json').write_text(json.dumps(impact, sort_keys=True), encoding='ascii')
+        script = INSTALLER.read_text(encoding='ascii')
+        (package / '_windows_installer.py').write_text('SCRIPT = %r\n' % script, encoding='ascii')
     init = package / '__init__.py'
     text = init.read_text(encoding='utf-8')
     text, count = re.subn(r"^VERSION = '[^']*'$", f"VERSION = '{version}'", text, flags=re.M)
@@ -84,6 +94,38 @@ def stage_package(stage: Path, version: str) -> Path:
         raise SystemExit('__version__ not found in dev/mod_battle_conquest.py.in')
     entry.write_text(text, encoding='utf-8')
     return package
+
+
+def fingerprint(files: list[tuple[Path, str]]) -> str:
+    digest = hashlib.sha256()
+    for path, name in sorted(files, key=lambda member: member[1]):
+        digest.update(name.encode('utf-8') + b'\0')
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def resources(package: Path) -> list[tuple[Path, str]]:
+    package_files = [(path, 'res/scripts/client/battle_conquest/' + path.relative_to(package).as_posix())
+                     for path in package.rglob('*') if path.is_file() and path.suffix not in ('.py', '.pyc')]
+    game_files = [(path, 'res/' + path.relative_to(RES).as_posix()) for path in RES.rglob('*') if path.is_file()]
+    return sorted(package_files + game_files, key=lambda member: member[1])
+
+
+def release_impact(package: Path) -> dict:
+    return dict(schema=1, game_version=GAME_VERSION,
+                bootstrap=fingerprint([(ENTRY, 'loader'), (INSTALLER, 'installer')]),
+                resources=fingerprint(resources(package)),
+                openwg=fingerprint([(path, path.name) for path in GAMEFACE.glob('*.wotmod')]),
+                python=fingerprint([(path, path.relative_to(package).as_posix()) for path in package.rglob('*.py')]))
+
+
+def release_receipt(package: Path, bundle: Path, game_version: str) -> dict:
+    record = dict(game_version=game_version,
+                  files={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (package, bundle)})
+    with zipfile.ZipFile(package) as archive:
+        if IMPACT_MEMBER in archive.namelist():
+            record['impact'] = json.loads(archive.read(IMPACT_MEMBER))
+    return record
 
 
 def compile_all(py27: list[str], stage: Path) -> None:
@@ -102,12 +144,9 @@ def members(stage: Path) -> list[tuple[Path, str]]:
     out: list[tuple[Path, str]] = []
     out.append((stage / 'mod_battle_conquest.pyc', 'res/scripts/client/gui/mods/mod_battle_conquest.pyc'))
     package = stage / 'battle_conquest'
-    for path in sorted(package.rglob('*')):
-        if not path.is_file() or path.suffix == '.py':
-            continue
+    for path in sorted(package.rglob('*.pyc')):
         out.append((path, 'res/scripts/client/battle_conquest/' + path.relative_to(package).as_posix()))
-    out += [(path, 'res/' + path.relative_to(RES).as_posix()) for path in sorted(RES.rglob('*')) if path.is_file()]
-    return out
+    return out + resources(package)
 
 
 def meta(version: str) -> str:
