@@ -179,6 +179,9 @@ gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref 
 Cette option refuse de remplacer un plan dont la publication a déjà déplacé le
 tag ; reprendre alors la publication d'origine. Un brouillon occupant le numéro
 prévu doit également être terminé avec son plan d'origine.
+La reprise d'un plan obsolète conserve le numéro de première prérelease choisi.
+Pendant qu'un plan est en attente de publication, une nouvelle demande explicite
+de prérelease doit être relancée après résolution du plan en cours.
 
 ## Vérifications locales et procédure manuelle
 

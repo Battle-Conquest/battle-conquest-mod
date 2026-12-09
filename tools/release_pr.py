@@ -7,7 +7,7 @@ import os
 from build_release import GAME_VERSION
 from release import SUBJECT, TOLD
 from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, notes,
-                           pending, refreshes_prerelease, releases, run, validate)
+                           pending, refreshes_prerelease, releases, run, starts_prerelease, validate)
 
 
 START = "<!-- mod-release:start -->"
@@ -53,7 +53,7 @@ def changelog(text, plan, subjects):
     if not entries:
         entries = ["- Maintenance updates to the mod and its release tooling."]
     addition = "### Changes in this build\n\n" + "\n".join(dict.fromkeys(entries))
-    if refreshes_prerelease(plan):
+    if plan["prerelease"]:
         try:
             section = notes(text, plan["version"])
         except ValueError:
@@ -61,12 +61,12 @@ def changelog(text, plan, subjects):
             text = "# Changelog\n\n" + section + "\n\n" + text.removeprefix("# Changelog").lstrip()
         # Existing installation instructions, observations and manual acceptance
         # notes remain part of the testing release, even after several refreshes.
-        updated = section + "\n\n" + addition + (
-            "\n\nThis refresh keeps the same version and prerelease status. "
-            "Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.")
+        updated = section + "\n\n" + addition
+        if refreshes_prerelease(plan):
+            updated += ("\n\nThis refresh keeps the same version and prerelease status. "
+                        "Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.")
         return text.replace(section, updated, 1)
-    status = "Testing prerelease. In-game acceptance remains pending.\n\n" if plan["prerelease"] else ""
-    section = "## %s\n\n%s%s" % (plan["version"], status, addition)
+    section = "## %s\n\n%s" % (plan["version"], addition)
     return "# Changelog\n\n" + section + "\n\n" + text.removeprefix("# Changelog").lstrip()
 
 
@@ -105,7 +105,7 @@ def requested_prerelease(repo, request=api):
         file = request(["repos/%s/contents/%s?ref=%s" % (repo, PLAN, pr["head"]["sha"])])
         plan = json.loads(base64.b64decode(file["content"]))
         validate(plan)
-        if plan["prerelease"] and not refreshes_prerelease(plan):
+        if starts_prerelease(plan):
             return plan["version"]
     return None
 
@@ -115,26 +115,28 @@ def sync(repo, plan, request=api, git=run):
     if current != plan["source"]:
         raise ValueError("main moved while proposing the release; rerun the proposal")
     pr = open_pr(repo, request)
+    # Validate the managed body before pushing and reconcile it separately from
+    # the Git branch, since the API update can fail after a successful push.
+    payload = dict(title="chore(#47): préparer la release %s" % plan["version"],
+                   body=body(plan, pr["body"] if pr else ""))
     remote = git(["git", "ls-remote", "origin", "refs/heads/" + BRANCH])
     remote_sha = remote.split()[0] if remote else ""
+    same = False
     if remote_sha:
         git(["git", "fetch", "origin", BRANCH])
         # Never overwrite an unrelated branch which happens to use this name.
         previous_plan = json.loads(git(["git", "show", "FETCH_HEAD:" + PLAN]))
         validate(previous_plan)
-        same = not git(["git", "diff", "--name-only", "FETCH_HEAD", "HEAD", "--", PLAN, "CHANGELOG.md"])
-        if same and previous_plan == plan and pr:
-            print("The release PR is unchanged: " + pr["html_url"])
-            return
-    # Validate the managed body before pushing, so a damaged PR does not cause
-    # a branch rewrite which the maintainer cannot see explained in the PR.
-    payload = dict(title="chore(#47): préparer la release %s" % plan["version"],
-                   body=body(plan, pr["body"] if pr else ""))
-    git(["git", "push", "--force-with-lease=refs/heads/%s:%s" % (BRANCH, remote_sha),
-         "origin", "HEAD:refs/heads/" + BRANCH])
+        same = previous_plan == plan and not git(
+            ["git", "diff", "--name-only", "FETCH_HEAD", "HEAD", "--", PLAN, "CHANGELOG.md"])
+    if not same:
+        git(["git", "push", "--force-with-lease=refs/heads/%s:%s" % (BRANCH, remote_sha),
+             "origin", "HEAD:refs/heads/" + BRANCH])
     if pr:
-        result = request(["--method", "PATCH", "repos/%s/pulls/%s" % (repo, pr["number"]),
-                          "--input", "-"], payload)
+        result = pr
+        if not same or any(pr[key] != value for key, value in payload.items()):
+            result = request(["--method", "PATCH", "repos/%s/pulls/%s" % (repo, pr["number"]),
+                              "--input", "-"], payload)
     else:
         result = request(["--method", "POST", "repos/%s/pulls" % repo, "--input", "-"],
                          dict(payload, base="main", head=BRANCH))
@@ -152,8 +154,11 @@ def main():
     if repo != REPOSITORY:
         raise ValueError("release automation is disabled outside the official repository")
     published = releases(repo)
+    pending_version = None
     if pending(repo, published):
         if not args.replace_pending:
+            if args.prerelease:
+                raise ValueError("finish or replace the pending release plan before proposing a prerelease")
             return
         old = json.loads((REPO / PLAN).read_text())
         if run(["git", "rev-parse", "refs/tags/" + old["base_tag"]]) != old["base_ref"]:
@@ -163,7 +168,9 @@ def main():
             if any(item["tag_name"] == target_tag for item in published) or run(
                     ["git", "for-each-ref", "--format=%(refname)", "refs/tags/" + target_tag]):
                 raise ValueError("publication already created the target release or tag; resume that plan instead")
-    version = args.prerelease or requested_prerelease(repo)
+        if starts_prerelease(old):
+            pending_version = old["version"]
+    version = args.prerelease or requested_prerelease(repo) or pending_version
     plan = proposal(published, prerelease_version=version)
     if plan is None:
         print("No changes since the published build.")

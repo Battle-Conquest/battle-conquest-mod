@@ -82,6 +82,10 @@ def refreshes_prerelease(plan):
     return plan["prerelease"] and plan["base_tag"] == "v" + plan["version"]
 
 
+def starts_prerelease(plan):
+    return plan["prerelease"] and not refreshes_prerelease(plan)
+
+
 def digest(plan):
     return hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
 

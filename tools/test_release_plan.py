@@ -152,6 +152,31 @@ class ReleaseDecisionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "already created"):
                     proposer.main()
 
+    def test_replacing_a_stale_merged_prerelease_keeps_the_requested_version(self):
+        published = [released()]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            (root / shared.PLAN).write_text(json.dumps(dict(planned(), version="1.4.0", prerelease=True)))
+            with patch.object(proposer, "REPO", root), \
+                    patch.object(proposer, "releases", return_value=published), \
+                    patch.object(proposer, "pending", return_value=True), \
+                    patch.object(proposer, "requested_prerelease", return_value=None), \
+                    patch.object(proposer, "run", side_effect=[BASE, ""]), \
+                    patch.object(proposer, "proposal", return_value=None) as proposal, \
+                    patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
+                proposer.main()
+            proposal.assert_called_once_with(published, prerelease_version="1.4.0")
+
+    def test_explicit_prerelease_request_fails_when_a_previous_plan_blocks_it(self):
+        with patch.object(proposer, "releases", return_value=[released()]), \
+                patch.object(proposer, "pending", return_value=True), \
+                patch.object(proposer, "proposal") as proposal, \
+                patch("sys.argv", ["release_pr.py", "--prerelease=1.4.0"]):
+            with self.assertRaisesRegex(ValueError, "pending release plan"):
+                proposer.main()
+        proposal.assert_not_called()
+
 
 class ReleaseNotesTests(unittest.TestCase):
     def test_refresh_keeps_curated_notes_and_history_without_duplicate_version(self):
@@ -184,6 +209,14 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("## 1.4.0\n\nTesting prerelease.", result)
         self.assertNotIn("same version", result)
         self.assertIn("première prérelease **1.4.0**", proposer.body(plan))
+
+    def test_first_prerelease_keeps_notes_already_on_main(self):
+        plan = dict(planned(), version="1.4.0", prerelease=True)
+        before = "# Changelog\n\n## 1.4.0\n\nManual installation notes.\n\n## 1.2.1\n\nOld.\n"
+        result = proposer.changelog(before, plan, ["fix: improve validation"])
+        self.assertEqual(result.count("## 1.4.0\n"), 1)
+        self.assertIn("Manual installation notes.", shared.notes(result, "1.4.0"))
+        self.assertIn("Improve validation", shared.notes(result, "1.4.0"))
 
     def test_pr_refresh_preserves_manual_checkboxes_and_notes(self):
         before = "Introduction\n" + proposer.body(planned()) + "\n- [x] Checked\nKeep my note"
@@ -238,8 +271,8 @@ class GitReleasePRTests(unittest.TestCase):
             self.prs[0].update(payload)
         return self.prs[0]
 
-    def prepare(self):
-        plan = proposer.proposal([released()], self.git)
+    def prepare(self, prerelease_version=None):
+        plan = proposer.proposal([released()], self.git, prerelease_version)
         text = proposer.changelog((self.repo / "CHANGELOG.md").read_text(), plan, ["fix(#47): improve capture"])
         (self.repo / "CHANGELOG.md").write_text(text)
         (self.repo / ".github").mkdir(exist_ok=True)
@@ -274,6 +307,29 @@ class GitReleasePRTests(unittest.TestCase):
         self.assertEqual(len(self.prs), 1)
         self.assertEqual(len(self.writes), 2)
         self.assertTrue(self.prs[0]["body"].endswith("\n- [x] Tested\nMy note"))
+
+    def test_retry_reconciles_pr_metadata_when_the_branch_update_already_succeeded(self):
+        self.commit("fix(#1): update release inputs")
+        source = self.git(["git", "rev-parse", "HEAD"])
+        self.git(["git", "push", "origin", "main"])
+        proposer.sync("owner/repo", self.prepare(), self.request, self.git)
+        self.git(["git", "switch", "--detach", source])
+        plan = self.prepare("1.4.0")
+
+        def disconnected(arguments, payload=None):
+            if payload is not None:
+                raise RuntimeError("could not edit PR")
+            return self.request(arguments)
+
+        with self.assertRaisesRegex(RuntimeError, "could not edit PR"):
+            proposer.sync("owner/repo", plan, disconnected, self.git)
+        branch = self.git(["git", "ls-remote", "origin", "refs/heads/release/next"])
+        self.assertIn(self.git(["git", "rev-parse", "HEAD"]), branch)
+        self.assertIn("1.2.2", self.prs[0]["title"])
+        proposer.sync("owner/repo", plan, self.request, self.git)
+        self.assertIn("1.4.0", self.prs[0]["title"])
+        self.assertIn("première prérelease **1.4.0**", self.prs[0]["body"])
+        self.assertEqual(branch, self.git(["git", "ls-remote", "origin", "refs/heads/release/next"]))
 
     def test_a_newer_main_prevents_pushing_a_stale_proposal(self):
         self.commit("fix(#1): fix")

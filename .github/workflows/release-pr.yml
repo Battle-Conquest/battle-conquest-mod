@@ -21,7 +21,8 @@ permissions:
 # keep a newer proposal from cancelling a queued publication.
 concurrency:
   group: mod-release-proposal
-  cancel-in-progress: false
+  # A main push must not replace a queued manual version selection.
+  queue: max
 
 jobs:
   propose:
