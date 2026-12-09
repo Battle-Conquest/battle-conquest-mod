@@ -170,7 +170,26 @@ class Session(object):
         self._cancel_callbacks()
         self._unsubscribe()
         self._run_closers()
-        self._restore_patches()
+        return self._restore_patches()
+
+    @staticmethod
+    def _owns_patch(holder, name, replacement):
+        # A classmethod lookup binds a fresh object. Inspect the stored attribute.
+        own = getattr(holder, '__dict__', None)
+        current = own.get(name, _ABSENT) if own is not None else getattr(holder, name, _ABSENT)
+        return current is replacement
+
+    def can_restore_patches(self):
+        if not self.alive:
+            return False
+        restored = {}
+        for holder, name, original, replacement in reversed(self._patches):
+            key = id(holder), name
+            owns = restored[key] is replacement if key in restored else self._owns_patch(holder, name, replacement)
+            if not owns:
+                return False
+            restored[key] = original
+        return True
 
     def _run_closers(self):
         for func in reversed(self._closers):
@@ -197,16 +216,9 @@ class Session(object):
         del self._subscriptions[:]
 
     def _restore_patches(self):
+        restored = True
         for holder, name, original, replacement in reversed(self._patches):
-            # Compared against the stored attribute, not getattr's result.
-            # getattr builds a fresh bound object every call for a
-            # classmethod, so an identity test against it never matches --
-            # which read as "someone patched over us" and quietly skipped the
-            # restore, leaving the hook in place across every reload.
-            own = getattr(holder, '__dict__', None)
-            current = own.get(name, _ABSENT) if own is not None else getattr(
-                holder, name, _ABSENT)
-            if current is not replacement:
+            if not self._owns_patch(holder, name, replacement):
                 # Something replaced our hook and is still live. Restoring
                 # the original would delete it without its owner knowing, so
                 # the chain is left alone.
@@ -220,10 +232,12 @@ class Session(object):
                     'LEAK: %s.%s was not restored, something replaced it. '
                     'Hooks will stack until the client is restarted.',
                     getattr(holder, '__name__', holder), name)
+                restored = False
                 continue
             if original is _ABSENT:
                 delattr(holder, name)
             else:
                 setattr(holder, name, original)
         del self._patches[:]
+        return restored
 

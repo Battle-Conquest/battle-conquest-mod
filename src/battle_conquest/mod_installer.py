@@ -33,8 +33,8 @@ class Installer(object):
         self._script = script
         self._directory = os.path.abspath(directory)
         self._launch = launch
-        self._process = None
-        self._job = None
+        self._job, self._process = getattr(reload_update, 'pending_job', (None, None))
+        self._resumed = self._job is not None
         self._installed_version = installed_version
         self._reload_update = reload_update
         self._digest = None
@@ -44,13 +44,14 @@ class Installer(object):
         return self._process is not None and self._process.poll() is None
 
     def start(self, installed, target, digest=None):
-        if self.running or self._pending_reload(self._receipt()):
+        if self.running:
             return False
         installed, target = mod_updates.version(installed), mod_updates.version(target)
         if not installed or not target or mod_updates.numbers(target) <= mod_updates.numbers(installed):
             return False
         job = os.urandom(16).encode('hex')
         self._digest = digest
+        self._resumed = False
         command = (self._script + "\nInvoke-BattleConquestUpdate %d '%s' '%s' '%s'\n"
                    % (os.getpid(), installed, target, job))
         # Pass the fixed script as a single command argument. The only job
@@ -82,44 +83,33 @@ class Installer(object):
         match = _STATUS.match(raw)
         return match.groups() if match and mod_updates.version(match.group(3)) else None
 
-    def _pending_reload(self, result):
-        return (result and result[1] == 'ready'
-                and result == getattr(self._reload_update, 'pending_job', None))
-
     def apply_ready(self, result):
         digest, self._digest = self._digest, None
         if not digest or not self._reload_update or not self.running or self._job != (result[0], result[2]):
             return False
         path = os.path.join(self._directory, result[0], 'package.tmp')
         cancel = os.path.join(os.path.dirname(path), 'cancel-install')
-        try:
-            with open(cancel, 'wb'):
-                pass
-        except IOError:
-            _logger.exception('could not protect the staged package during a reload')
-            return False
         # The bootstrap survives both success and rollback inside this game process.
-        self._reload_update.pending_job = result
-        applied = self._reload_update(path, digest, result[2])
-        if applied is not None:
-            os.remove(cancel)
-        return applied
+        self._reload_update.pending_job = self._job, self._process
+        return self._reload_update(path, digest, result[2], cancel)
 
     def status(self):
         running = self.running
         result = self._receipt()
         if self._job is not None:
             job, target = self._job
-            if running:
-                return result if result and result[0] == job else (job, 'preparing', target)
-            if not result or result[0] != job or result[1] not in ('installed', 'failed'):
+            if not result or (result[0], result[2]) != self._job:
+                return job, 'preparing' if running else 'failed', target
+            if not running and result[1] not in ('installed', 'failed'):
                 return job, 'failed', target
-        if not running and self._pending_reload(result):
-            if os.path.isfile(os.path.join(self._directory, result[0], 'cancel-install')):
-                return result[0], 'failed', result[2]
-            return (result[0], 'live', result[2]) if self._installed_version == result[2] else result
-        if result and not running and result[1] in ('preparing', 'ready'):
-            result = (result[0], 'failed', result[2])
+            if running and self._resumed and result[1] == 'ready':
+                if os.path.isfile(os.path.join(self._directory, job, 'cancel-install')):
+                    return job, 'failed', target
+                if self._installed_version == target:
+                    return job, 'live', target
+        elif result and result[1] in ('preparing', 'ready'):
+            phase = 'installed' if result[1] == 'ready' and self._installed_version == result[2] else 'failed'
+            return result[0], phase, result[2]
         return result
 
     def seen(self, status):

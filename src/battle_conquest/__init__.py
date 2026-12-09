@@ -78,6 +78,10 @@ def start(generation=0, reload_update=None):
         raise
 
 
+def can_reload():
+    return _session is not None and _session.can_restore_patches()
+
+
 def stop():
     """Release everything the current session owns."""
     global _session
@@ -85,6 +89,6 @@ def stop():
         return
     _logger.info('stop: generation=%s', _session.generation)
     try:
-        _session.close()
+        return _session.close()
     finally:
         _session = None

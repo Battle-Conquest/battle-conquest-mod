@@ -122,8 +122,8 @@ def check_update_impact():
     eligible = update_impact.read(receipt({'python': 'f' * 64}), target, active)
     update = mod_updates.read(_response(_update(wg=target, github='2.1.0', target='2.1.0')), '1.0.0')
     notice = mod_updates.notice(update, True, target, update_impact.text(eligible))
-    check('the garage shows impact and restart before the install click',
-          'No restart needed.' in notice and 'Changes: mod code.' in notice
+    check('the garage ties the impact to the approved version before the install click',
+          'Version 2.0.0: No restart needed.' in notice and 'Changes: mod code.' in notice
           and notice.index('No restart') < notice.index('event:' + mod_updates.INSTALL_ACTION))
 
     directory = tempfile.mkdtemp()
@@ -137,13 +137,14 @@ def check_update_impact():
     pushed = []
     requests = []
     fetch = update_impact.fetch
+    process = _Process()
 
-    def reload_update(path, expected, version):
-        reloaded.append((path, expected, version))
+    def reload_update(path, expected, version, cancel):
+        reloaded.append((path, expected, version, cancel))
         return True
 
     def launch(*args, **kwargs):
-        return _Process()
+        return process
 
     try:
         installer = mod_installer.Installer('powershell.exe', '# script', directory, launch, '1.0.0', reload_update)
@@ -164,11 +165,18 @@ def check_update_impact():
             stream.write('%s ready %s' % (job, target))
         installer.apply_ready(installer.status())
         installer.apply_ready(installer.status())
+        staged = os.path.join(directory, job, 'package.tmp')
         check('a staged update is handed to the loader once with its exact receipt digest',
-              reloaded == [(os.path.join(directory, job, 'package.tmp'), digest, target)])
+              reloaded == [(staged, digest, target, os.path.join(directory, job, 'cancel-install'))])
         successor = mod_installer.Installer('powershell.exe', '# script', directory, launch, target, reload_update)
         check('after the Python restart the already staged update is reported as live',
               successor.status() == (job, 'live', target) and not successor.start(target, '3.0.0'))
+        process.code = 1
+        check('the new session still detects an installer that exits without committing the live version',
+              successor.status() == (job, 'failed', target))
+        restarted = mod_installer.Installer('powershell.exe', '# script', directory, launch, target)
+        check('a restarted game can confirm a completed replace after a missed status write',
+              restarted.status() == (job, 'installed', target))
     finally:
         update_impact.fetch = fetch
         session.real.close()

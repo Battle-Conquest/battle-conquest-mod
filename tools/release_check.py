@@ -111,7 +111,10 @@ def main():
 
 
 def check_reload(entry, path):
+    from checks.fakes import FakeBattleResultsService
+
     old = entry._loaded
+    old_version = old.VERSION
     old_session = old._session
     with open(path, 'rb') as stream:
         digest = hashlib.sha256(stream.read()).hexdigest()
@@ -119,12 +122,41 @@ def check_reload(entry, path):
         target = ET.fromstring(package.read('meta.xml')).findtext('version')
     check('a mismatched receipt leaves the current session active',
           not entry._reload_update(path, '0' * 64, target) and entry._loaded is old and old_session.alive)
+    held_hook = FakeBattleResultsService.__dict__['postResult']
+
+    def foreign_hook(*args, **kwargs):
+        return held_hook(*args, **kwargs)
+
+    FakeBattleResultsService.postResult = foreign_hook
+    try:
+        check('a hook held by another mod forces restart before touching the live session',
+              entry._reload_update(path, digest, target) is False and entry._loaded is old and old_session.alive
+              and FakeBattleResultsService.__dict__['postResult'] is foreign_hook)
+    finally:
+        FakeBattleResultsService.postResult = held_hook
     check('an incompatible Python load restores the packaged version',
-          not entry._reload_update(path, digest, '99.99.99') and entry._loaded.VERSION == old.VERSION
+          not entry._reload_update(path, digest, '99.99.99') and entry._loaded.VERSION == old_version
           and entry._loaded._session.alive and not old_session.alive)
+
+    from battle_conquest.mod_installer import Installer
+
+    class Process(object):
+        def poll(self):
+            return None
+
+    installer = Installer('powershell.exe', '# packaged script', os.getcwd(), lambda *args, **kw: Process(),
+                          old_version, entry._reload_update)
+    installer.start(old_version, target, digest)
+    job = installer.status()[0]
+    os.mkdir(job)
+    shutil.copyfile(path, os.path.join(job, 'package.tmp'))
+    with open('status', 'wb') as stream:
+        stream.write('%s ready %s' % (job, target))
     check('a compatible verified package replaces the Python session',
-          entry._reload_update(path, digest, target) and entry._loaded.VERSION == target
+          installer.apply_ready(installer.status()) and entry._loaded.VERSION == target
           and entry.__version__ == target and entry._loaded._session.alive)
+    check('the stable bootstrap authorizes persistent replacement after the old callback resumes',
+          not os.path.exists(os.path.join(job, 'cancel-install')))
 
 
 if __name__ == '__main__':

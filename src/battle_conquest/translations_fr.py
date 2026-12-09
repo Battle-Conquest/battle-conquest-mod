@@ -157,6 +157,8 @@ MESSAGES = {
     'Unlink': u'Délier',
     'Update my mod': u'Mettre à jour mon mod',
     'Install version %s': u'Installer la version %s',
+    'Version %s: %s': u'Version %s : %s',
+    'A mod update is already pending.': u'Une mise à jour du mod est déjà en cours.',
     'WoT restart required.': u'Redémarrage de WoT nécessaire.',
     'No restart needed.': u'Aucun redémarrage nécessaire.',
     'Changes: %s.': u'Changements : %s.',

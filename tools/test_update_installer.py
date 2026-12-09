@@ -93,6 +93,10 @@ class UpdateInstallerTest(unittest.TestCase):
             states = root / 'mods/configs/battle_conquest'
             shared.mkdir(parents=True)
             states.mkdir(parents=True)
+            existing = states / 'update' / JOB / 'existing.txt'
+            if case == 'workspace already exists':
+                existing.parent.mkdir(parents=True)
+                existing.write_text('leave this intact')
             config = states / 'link.json'
             config.write_text('fixture that must stay unchanged')
             old = active / 'eu.battle-conquest_1.1.0.wotmod'
@@ -147,7 +151,10 @@ class UpdateInstallerTest(unittest.TestCase):
                 self.assertEqual(old.read_bytes(), old_data)
                 self.assertFalse(list((states / 'update').glob('*.wotmod.bak')))
             self.assertEqual(config.read_text(), 'fixture that must stay unchanged')
-            self.assertFalse((states / 'update' / JOB).exists())
+            if case == 'workspace already exists':
+                self.assertEqual(existing.read_text(), 'leave this intact')
+            else:
+                self.assertFalse((states / 'update' / JOB).exists())
             return result.stderr
 
     def test_applies_only_after_close_and_keeps_a_backup(self):
@@ -164,6 +171,7 @@ class UpdateInstallerTest(unittest.TestCase):
             'changed while waiting': 'installation changed while waiting',
             'cancelled after reload': 'updated code could not start in WoT',
             'modified stage': 'staged package changed while waiting',
+            'workspace already exists': 'update workspace already exists',
         }
         for case, message in cases.items():
             with self.subTest(case=case):

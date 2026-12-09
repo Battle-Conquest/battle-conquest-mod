@@ -255,11 +255,14 @@ class Notices(object):
             impact = self._impacts[approved]
             if impact is None:
                 return
+            can_reload = getattr(self._reload_update, 'can_reload', None)
+            if impact.digest and can_reload is not None and not can_reload():
+                impact = update_impact.Impact(impact.changes, None)
         description = update_impact.text(impact) if impact else None
         if self._push(mod_updates.notice(self._site.mod_update, self.clickable, approved, description), warning=True):
             self._updates_said.add(offer)
             if approved:
-                self._offered_install = offer[1:]
+                self._offered_install = offer[1:] + (impact.digest if impact else None,)
         else:
             self._schedule_update()
 
@@ -277,12 +280,12 @@ class Notices(object):
     def _install_update(self, target):
         offer = self._update_offer()
         if (not self._garage() or not offer or offer[1] != target
-                or self._offered_install != (target, self._destinations.current)):
+                or not self._offered_install or self._offered_install[:2] != (target, self._destinations.current)):
             self._push(tr(u'%sThis update is no longer available from the garage.') % PREFIX
                        + u' ' + mod_updates.manual_action(), warning=True)
             return
-        impact = self._impacts.get(target) or update_impact.UNKNOWN
-        self._installer.start(self._site.mod_update['installed_version'], target, impact.digest)
+        if not self._installer.start(self._site.mod_update['installed_version'], target, self._offered_install[2]):
+            self._push(PREFIX + tr(u'A mod update is already pending.'))
         self._watch_installer()
 
     def _watch_installer(self):

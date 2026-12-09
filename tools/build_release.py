@@ -119,6 +119,15 @@ def release_impact(package: Path) -> dict:
                 python=fingerprint([(path, path.relative_to(package).as_posix()) for path in package.rglob('*.py')]))
 
 
+def release_receipt(package: Path, bundle: Path, game_version: str) -> dict:
+    record = dict(game_version=game_version,
+                  files={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (package, bundle)})
+    with zipfile.ZipFile(package) as archive:
+        if IMPACT_MEMBER in archive.namelist():
+            record['impact'] = json.loads(archive.read(IMPACT_MEMBER))
+    return record
+
+
 def compile_all(py27: list[str], stage: Path) -> None:
     """Every .py to .pyc with the client's Python, so the magic matches; the sources are not shipped."""
     result = subprocess.run(

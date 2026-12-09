@@ -211,10 +211,12 @@ function Invoke-BattleConquestUpdate([int]$GameProcessId, [string]$Installed, [s
     if (Test-Path -LiteralPath $lockPath) { Assert-LocalPath $lockPath }
     $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
     $scratch = Join-Path $directory $Job
+    $ownsScratch = $false
     $replaced = $false
     try {
         if (Test-Path -LiteralPath $scratch) { throw 'The update workspace already exists.' }
         $null = [IO.Directory]::CreateDirectory($scratch)
+        $ownsScratch = $true
         Set-UpdateStatus $directory $Job 'preparing' $Target
         $game = Get-GameProcess $GameProcessId $root
         $null = $game.Handle
@@ -273,7 +275,7 @@ function Invoke-BattleConquestUpdate([int]$GameProcessId, [string]$Installed, [s
         throw
     } finally {
         try {
-            Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+            if ($ownsScratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
         } finally { $lock.Dispose() }
     }
 }

@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import marshal
+import os
 import sys
 import zipfile
 
@@ -110,7 +111,11 @@ def _use(finder):
         sys.meta_path.insert(0, finder)
 
 
-def _reload_update(path, digest, version):
+def _can_reload():
+    return _loaded is not None and _loaded.can_reload()
+
+
+def _activate_update(path, digest, version):
     global __version__, _generation
     try:
         candidate = PackageFinder(path, digest)
@@ -126,11 +131,19 @@ def _reload_update(path, digest, version):
         candidate.close()
         _logger.exception('staged update %s needs a restart', version)
         return False
+    if not _can_reload():
+        candidate.close()
+        _logger.info('hot update %s deferred because a game hook cannot be restored', version)
+        return False
     try:
-        _loaded.stop()
+        restored = _loaded.stop()
     except Exception:
         candidate.close()
         _logger.exception('could not stop the running package')
+        return False
+    if not restored:
+        candidate.close()
+        _logger.warning('hot update %s deferred because a game hook was not restored', version)
         return False
     previous = _finder
     _loaded_version = __version__
@@ -151,6 +164,32 @@ def _reload_update(path, digest, version):
         previous.close()
     _logger.info('hot update %s applied', version)
     return True
+
+
+def _reload_update(path, digest, version, cancel=None):
+    if cancel is None:
+        return _activate_update(path, digest, version)
+    try:
+        with open(cancel, 'wb'):
+            pass
+    except IOError:
+        _logger.exception('could not protect the staged package during a reload')
+        return False
+    try:
+        applied = _activate_update(path, digest, version)
+    except Exception:
+        _logger.exception('could not recover from the failed hot update %s', version)
+        return None
+    if applied is not None:
+        try:
+            os.remove(cancel)
+        except OSError:
+            _logger.exception('could not authorize replacing the mod file at shutdown')
+            return None
+    return applied
+
+
+_reload_update.can_reload = _can_reload
 
 
 def init():
