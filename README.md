@@ -63,12 +63,15 @@ the card and account link, then verify that a battle reaches the site once.
 Without OpenWG, battle capture still works and the detailed window is the fallback.
 
 On Windows, a linked public installation can also offer **Install version
-X.Y.Z after closing WoT** in the garage. The action uses the version approved
+X.Y.Z** in the garage. The action uses the version approved
 on WGMods and checks the corresponding stable GitHub ZIP against its release
-receipt. Click once and wait for the notification that the update is ready,
-then fully close the game. The updater replaces the existing mod file in place,
-so its filename can still show the previous version. The garage reports the
-installed version when you return.
+receipt. The garage describes what changed and whether a restart is needed.
+If the change can be applied while WoT is open, the verified Python code is
+loaded in the garage and the package on disk is replaced when you later close
+the game. The loader, game resources, shared dependencies and unavailable
+impact information require a restart. In that case, click once, wait for the
+ready notification, and fully close WoT. The updater replaces the existing mod
+file in place, so its filename can still show the previous version.
 
 The manual download remains available if an automatic installation cannot use
 the current game folder or the installed shared Gameface package. If you need

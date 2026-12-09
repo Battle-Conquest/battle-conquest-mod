@@ -1,4 +1,5 @@
 """Exercise the advertised action and installer status in a simulated garage."""
+import json
 import os
 import shutil
 import tempfile
@@ -91,3 +92,84 @@ def check_mod_installer():
         session.real.close()
         shutil.rmtree(directory)
     check('the installer action hook is restored by identity', _Handlers.__dict__['handleAction'] is ORIGINAL_HANDLE)
+
+
+def check_update_impact():
+    from battle_conquest import mod_installer, mod_updates, update_impact
+    from battle_conquest.notices import Notices
+
+    active = dict(schema=1, game_version='2.4.2.0', bootstrap='b' * 64, resources='c' * 64,
+                  openwg='d' * 64, python='e' * 64)
+    target, digest = '2.0.0', 'a' * 64
+
+    def receipt(changes):
+        manifest = dict(active, **changes)
+        return json.dumps(dict(impact=manifest, game_version=manifest['game_version'],
+                               files={'eu.battle-conquest_%s.wotmod' % target: digest}))
+
+    impact = update_impact.read(receipt({'python': 'f' * 64}), target, active)
+    check('a skipped-version Python update can reload against the installed manifest',
+          impact.digest == digest and impact.changes == ('python',) and 'No restart' in update_impact.text(impact))
+    for key in ('game_version', 'bootstrap', 'resources', 'openwg'):
+        different = '9.9.9.9' if key == 'game_version' else 'f' * 64
+        impact = update_impact.read(receipt({key: different}), target, active)
+        check('a change to %s requires a restart' % key,
+              impact.digest is None and key in impact.changes and 'restart required' in update_impact.text(impact))
+    for raw, version in (('{}', target), ('unreadable', target), (receipt({}), '3.0.0')):
+        check('missing, corrupt or unrelated receipts require restart',
+              update_impact.read(raw, version, active) == update_impact.UNKNOWN)
+
+    eligible = update_impact.read(receipt({'python': 'f' * 64}), target, active)
+    update = mod_updates.read(_response(_update(wg=target, github='2.1.0', target='2.1.0')), '1.0.0')
+    notice = mod_updates.notice(update, True, target, update_impact.text(eligible))
+    check('the garage shows impact and restart before the install click',
+          'No restart needed.' in notice and 'Changes: mod code.' in notice
+          and notice.index('No restart') < notice.index('event:' + mod_updates.INSTALL_ACTION))
+
+    directory = tempfile.mkdtemp()
+    reloaded = []
+    session = _Session()
+    _with_handlers(True)
+    places = _places()
+    places.remember('Battle-Conquest', ['random'], 'a' * 64)
+    site = _Site(places)
+    site.mod_update = update
+    pushed = []
+    requests = []
+    fetch = update_impact.fetch
+
+    def reload_update(path, expected, version):
+        reloaded.append((path, expected, version))
+        return True
+
+    def launch(*args, **kwargs):
+        return _Process()
+
+    try:
+        installer = mod_installer.Installer('powershell.exe', '# script', directory, launch, '1.0.0', reload_update)
+        update_impact.fetch = lambda session, approved, done: requests.append((approved, done))
+        controller = Notices(session, site, places, _Account(), garage=lambda: True, reload_update=reload_update,
+                             push=lambda text, warning=False: pushed.append(text) or True)
+        controller._installer = installer
+        controller.install()
+        session.run_later()
+        check('the exact WGMods receipt is requested before offering an install', requests[0][0] == target and not pushed)
+        requests[0][1](eligible)
+        session.run_later()
+        check('the fetched impact appears in the actionable garage notice', 'No restart needed.' in pushed[0])
+        _Handlers().handleAction(None, 1, 2, mod_updates.INSTALL_ACTION + target)
+        job = installer.status()[0]
+        os.mkdir(os.path.join(directory, job))
+        with open(os.path.join(directory, 'status'), 'wb') as stream:
+            stream.write('%s ready %s' % (job, target))
+        installer.apply_ready(installer.status())
+        installer.apply_ready(installer.status())
+        check('a staged update is handed to the loader once with its exact receipt digest',
+              reloaded == [(os.path.join(directory, job, 'package.tmp'), digest, target)])
+        successor = mod_installer.Installer('powershell.exe', '# script', directory, launch, target, reload_update)
+        check('after the Python restart the already staged update is reported as live',
+              successor.status() == (job, 'live', target) and not successor.start(target, '3.0.0'))
+    finally:
+        update_impact.fetch = fetch
+        session.real.close()
+        shutil.rmtree(directory)

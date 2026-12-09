@@ -248,6 +248,13 @@ function Invoke-BattleConquestUpdate([int]$GameProcessId, [string]$Installed, [s
         $previousHash = (Get-FileHash -LiteralPath $destination).Hash
         Set-UpdateStatus $directory $Job 'ready' $Target
         Wait-GameExit $game $root
+        if (Test-Path -LiteralPath (Join-Path $scratch 'cancel-install')) {
+            throw 'The updated code could not start in WoT.'
+        }
+        Assert-LocalPath $staged
+        if ((Get-FileHash -LiteralPath $staged).Hash -ine $receipt.files.$modName) {
+            throw 'The staged package changed while waiting for WoT to close.'
+        }
         if ((Get-GameFolder $root) -cne $gameVersion -or
             (Get-InstalledMod $folder $Installed $dependency.Path $dependency.Hash) -ine $destination -or
             (Get-FileHash -LiteralPath $destination).Hash -cne $previousHash) {

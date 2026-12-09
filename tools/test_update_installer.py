@@ -29,6 +29,12 @@ function Wait-GameExit($Game, $Root) {
     if ($env:BC_TEST_CASE -eq 'changed while waiting') {
         [IO.File]::WriteAllText((Join-Path $Root 'version.xml'), '<version>v.9.9.9.9</version>')
     }
+    if ($env:BC_TEST_CASE -eq 'cancelled after reload') {
+        New-Item -Path 'mods/configs/battle_conquest/update/%s/cancel-install' -ItemType File | Out-Null
+    }
+    if ($env:BC_TEST_CASE -eq 'modified stage') {
+        Set-Content -LiteralPath 'mods/configs/battle_conquest/update/%s/package.tmp' -Value 'modified'
+    }
 }
 function Receive-File([uri]$Url, $Path, [long]$Limit) {
     $name = $Url.Segments[-1]
@@ -36,7 +42,7 @@ function Receive-File([uri]$Url, $Path, [long]$Limit) {
     Copy-Item -LiteralPath (Join-Path 'fixtures' $name) -Destination $Path
 }
 Invoke-BattleConquestUpdate 123 '1.1.0' '1.2.0' '%s'
-""" % JOB
+""" % (JOB, JOB, JOB)
 
 
 def sha(path):
@@ -51,6 +57,23 @@ def package(path, identity, version):
 
 
 class UpdaterPackagingTest(unittest.TestCase):
+    def test_build_impact_is_stable_across_version_stamping_and_distinguishes_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            a = build_release.stage_package(root / 'a', '1.1.0')
+            b = build_release.stage_package(root / 'b', '1.2.0')
+            impact = json.loads((a / 'update-impact.json').read_text())
+            self.assertEqual(impact, json.loads((b / 'update-impact.json').read_text()))
+            (b / '_release_impact.py').unlink()
+            (b / '_windows_installer.py').unlink()
+            (b / 'update-impact.json').unlink()
+            (b / 'fixture.py').write_text('pass')
+            (b / 'fixture.js').write_text('void 0')
+            changed = build_release.release_impact(b)
+            self.assertNotEqual(impact['python'], changed['python'])
+            self.assertNotEqual(impact['resources'], changed['resources'])
+            self.assertEqual(impact['bootstrap'], changed['bootstrap'])
+
     def test_windows_command_fits_create_process(self):
         command = SCRIPT.read_text(encoding='ascii') + f"\nInvoke-BattleConquestUpdate 123 '1.1.0' '1.2.0' '{JOB}'\n"
         args = ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
@@ -139,6 +162,8 @@ class UpdateInstallerTest(unittest.TestCase):
             'mismatched dependency': 'requires manual installation',
             'duplicate': 'Cannot identify exactly one matching public mod',
             'changed while waiting': 'installation changed while waiting',
+            'cancelled after reload': 'updated code could not start in WoT',
+            'modified stage': 'staged package changed while waiting',
         }
         for case, message in cases.items():
             with self.subTest(case=case):

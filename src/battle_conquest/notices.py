@@ -23,7 +23,7 @@ import logging
 
 from battle_conquest.i18n import tr, variants
 
-from battle_conquest import mod_installer, mod_updates
+from battle_conquest import mod_installer, mod_updates, update_impact
 from battle_conquest.report_sender import at_garage
 
 _logger = logging.getLogger('battle_conquest.notices')
@@ -113,7 +113,8 @@ def _actions_handlers():
 
 class Notices(object):
 
-    def __init__(self, session, site, destinations, account, page=None, push=push, garage=at_garage):
+    def __init__(self, session, site, destinations, account, page=None, push=push, garage=at_garage,
+                 reload_update=None):
         self._session = session
         self._site = site
         self._destinations = destinations
@@ -127,10 +128,12 @@ class Notices(object):
         self._garage = garage
         self._updates_said = set()
         self._update_pending = False
-        self._installer = mod_installer.create(site)
+        self._installer = mod_installer.create(site, reload_update)
         self._installer_pending = False
         self._installer_said = None
         self._offered_install = None
+        self._reload_update = reload_update
+        self._impacts = {}
 
     def install(self):
         holder = _actions_handlers()
@@ -241,14 +244,35 @@ class Notices(object):
             return
         # Account.account remembers the last login even during battle. Ask
         # for the current garage entity before pushing, and retry on return.
+        if not self._garage():
+            self._schedule_update()
+            return
         approved = offer[1]
-        if self._garage() and self._push(
-                mod_updates.notice(self._site.mod_update, self.clickable, approved), warning=True):
+        impact = None
+        if approved and self._reload_update:
+            if approved not in self._impacts:
+                self._request_impact(approved)
+            impact = self._impacts[approved]
+            if impact is None:
+                return
+        description = update_impact.text(impact) if impact else None
+        if self._push(mod_updates.notice(self._site.mod_update, self.clickable, approved, description), warning=True):
             self._updates_said.add(offer)
             if approved:
                 self._offered_install = offer[1:]
         else:
             self._schedule_update()
+
+    def _request_impact(self, approved):
+        self._impacts[approved] = None
+
+        def finish(impact):
+            if self._impacts.get(approved) is None:
+                self._impacts[approved] = impact
+                self._schedule_update()
+
+        self._session.callback(12.0, lambda: finish(update_impact.UNKNOWN))
+        update_impact.fetch(self._session, approved, finish)
 
     def _install_update(self, target):
         offer = self._update_offer()
@@ -257,7 +281,8 @@ class Notices(object):
             self._push(tr(u'%sThis update is no longer available from the garage.') % PREFIX
                        + u' ' + mod_updates.manual_action(), warning=True)
             return
-        self._installer.start(self._site.mod_update['installed_version'], target)
+        impact = self._impacts.get(target) or update_impact.UNKNOWN
+        self._installer.start(self._site.mod_update['installed_version'], target, impact.digest)
         self._watch_installer()
 
     def _watch_installer(self):
@@ -271,10 +296,15 @@ class Notices(object):
         pending = status and status != self._installer_said and not self._installer.seen(status)
         if pending and self._garage():
             phase, version = status[1:]
+            if phase == 'ready' and self._reload_update:
+                self._installer.apply_ready(status)
+                if not self._session.alive:
+                    return
             messages = {
                 'preparing': u'Preparing update %s.',
                 'ready': u'Update %s is ready. Close World of Tanks to install it.',
                 'installed': u'Update %s installed.',
+                'live': u'Update %s is active. The mod file will be updated when you close WoT.',
                 'failed': u'Update %s could not be installed.',
             }
             text = PREFIX + tr(messages[phase]) % version
@@ -283,13 +313,13 @@ class Notices(object):
             if self._push(text, warning=phase == 'failed'):
                 self._installer_said = status
                 pending = False
-                if phase in ('installed', 'failed'):
+                if phase in ('installed', 'failed', 'live'):
                     self._installer.acknowledge(status)
         if pending or self._installer.running:
             self._watch_installer()
 
 
-def install(session, site, destinations, account, page=None):
-    notices = Notices(session, site, destinations, account, page)
+def install(session, site, destinations, account, page=None, reload_update=None):
+    notices = Notices(session, site, destinations, account, page, reload_update=reload_update)
     notices.install()
     return notices

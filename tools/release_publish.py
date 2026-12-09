@@ -5,8 +5,9 @@ import json
 import os
 from pathlib import Path
 import sys
+import zipfile
 
-from build_release import GAME_VERSION
+from build_release import GAME_VERSION, IMPACT_MEMBER
 from bundle_check import check_bundle
 from release_state import (PLAN, RECEIPT, REPO, REPOSITORY, api, choose,
                            confirmed, digest, notes, receipt, releases, run, validate)
@@ -76,6 +77,11 @@ def publish(repo, plan, commit, text, files, request=api, command=run, read_rece
         return
     # Recheck the exact upload files before any tag or release mutation.
     check_bundle(files[1], files[0], GAME_VERSION)
+    receipt_data = dict(plan=digest(plan), commit=commit, game_version=GAME_VERSION,
+                        files={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files})
+    with zipfile.ZipFile(files[0]) as package:
+        if IMPACT_MEMBER in package.namelist():
+            receipt_data['impact'] = json.loads(package.read(IMPACT_MEMBER))
     tag = "v" + plan["version"]
     marker = "<!-- release-plan:%s -->" % digest(plan)
     body = text.strip() + "\n\n" + marker
@@ -100,9 +106,7 @@ def publish(repo, plan, commit, text, files, request=api, command=run, read_rece
             dict(name=plan["version"], body=body, target_commitish=commit,
                  prerelease=plan["prerelease"]))
     record = files[0].parent / RECEIPT
-    record.write_text(json.dumps(dict(plan=digest(plan), commit=commit, game_version=GAME_VERSION,
-                                     files={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                                            for path in files}), indent=2) + "\n")
+    record.write_text(json.dumps(receipt_data, indent=2) + '\n')
     command(["gh", "release", "upload", tag, str(record), "--repo", repo, "--clobber"])
     if not plan["prerelease"]:
         request(["--method", "PATCH", "repos/%s/releases/%s" % (repo, target["id"]), "--input", "-"],

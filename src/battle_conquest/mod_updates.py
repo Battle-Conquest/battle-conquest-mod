@@ -76,11 +76,12 @@ def manual_action():
     return u'<a href="event:%s">%s</a>' % (ACTION, tr(u'Update my mod'))
 
 
-def notice(update, clickable, approved=None):
+def notice(update, clickable, approved=None, impact=None):
     detail = text(update, update['installed_version'])
     action = (manual_action() if clickable
               else tr(u'Open the mod settings and click Open to update your mod on the site.'))
     if clickable and approved:
-        action = u'<a href="event:%s%s">%s</a> %s' % (
-            INSTALL_ACTION, approved, tr(u'Install version %s after closing WoT') % approved, action)
+        action = u'%s <a href="event:%s%s">%s</a> %s' % (
+            impact or tr(u'WoT restart required.'), INSTALL_ACTION, approved,
+            tr(u'Install version %s') % approved, action)
     return u'Battle-Conquest: %s %s' % (detail, action)
