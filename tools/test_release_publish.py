@@ -55,6 +55,9 @@ class GitHub:
         self.uploads.append(command)
         self.assert_upload(command)
         target = next(item for item in self.items if item["tag_name"] == command[3])
+        if target["draft"]:
+            endpoint = "repos/owner/repo/releases/%s" % target["id"]
+            assert all(endpoint not in args for args, _ in self.writes)
         paths = command[4:command.index("--repo")]
         for filename in paths:
             path = Path(filename)
@@ -99,7 +102,10 @@ class ReleasePublicationTests(unittest.TestCase):
         command.assert_not_called()
 
     def publish(self, hub, testing=False):
-        publisher.publish("owner/repo", planned(testing), COMMIT, "## 1.2.2\n\nReviewed notes.",
+        self.publish_plan(hub, planned(testing))
+
+    def publish_plan(self, hub, plan):
+        publisher.publish("owner/repo", plan, COMMIT, "## %s\n\nReviewed notes." % plan["version"],
                           self.files, request=hub, command=hub.upload, read_receipt=hub.receipt)
 
     def test_prerelease_refresh_moves_only_its_tag_and_keeps_its_identity(self):
@@ -122,7 +128,29 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertFalse(target["prerelease"])
         self.assertFalse(target["draft"])
         self.assertEqual(hub.writes[0][1]["draft"], True)
-        self.assertEqual(hub.writes[-1][1], {"draft": False, "make_latest": "true"})
+        self.assertEqual(hub.writes[-1][1]["make_latest"], "true")
+
+    def test_new_prerelease_stays_draft_until_receipt_and_resumes_without_moving_stable(self):
+        hub = GitHub()
+        plan = dict(planned(), version="1.4.0", prerelease=True)
+        self.files = list(write_bundle(self.root, plan["version"]))
+        hub.fail_file = shared.RECEIPT
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            self.publish_plan(hub, plan)
+        stable, target = hub.items
+        self.assertEqual(stable["tag_name"], "v1.2.1")
+        self.assertTrue(target["prerelease"])
+        self.assertTrue(target["draft"])
+        self.assertEqual(hub.refs, {"v1.2.1": BASE, "v1.4.0": COMMIT})
+        self.publish_plan(hub, plan)
+        self.assertEqual(hub.items, [stable, target])
+        self.assertFalse(target["draft"])
+        self.assertTrue(target["prerelease"])
+        self.assertEqual(hub.writes[-1][1]["make_latest"], "false")
+        self.assertTrue(shared.completed(plan, hub.records["v1.4.0"], target))
+        writes = len(hub.writes)
+        self.publish_plan(hub, plan)
+        self.assertEqual(len(hub.writes), writes)
 
     def test_receipt_describes_the_exact_package_uploaded(self):
         manifest = build_release.release_impact(build_release.SRC)

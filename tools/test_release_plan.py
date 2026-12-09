@@ -1,11 +1,12 @@
 """Offline decisions, release notes and PR lifecycle, including real Git refs."""
+import base64
 import copy
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import release_pr as proposer
 import release_state as shared
@@ -33,6 +34,23 @@ class ReleaseDecisionTests(unittest.TestCase):
     def test_active_prerelease_keeps_version_and_status(self):
         baseline, version, testing = shared.choose([released(), released("v1.3.0", testing=True)])
         self.assertEqual((baseline["tag_name"], version, testing), ("v1.3.0", "1.3.0", True))
+
+    def test_explicit_new_prerelease_uses_the_stable_baseline(self):
+        stable = released("v1.3.1")
+        self.assertEqual(shared.choose([stable], "1.4.0"), (stable, "1.4.0", True))
+        shared.validate(dict(planned(), version="1.4.0", prerelease=True))
+        with self.assertRaisesRegex(ValueError, "newer"):
+            shared.choose([stable], "1.3.1")
+        with self.assertRaisesRegex(ValueError, "active prerelease"):
+            shared.choose([stable, released("v1.3.2", testing=True)], "1.4.0")
+
+    def test_open_pr_persists_a_new_prerelease_request_at_its_reviewed_head(self):
+        new = dict(planned(), version="1.4.0", prerelease=True)
+        encoded = base64.b64encode(json.dumps(new).encode()).decode()
+        with patch.object(proposer, "open_pr", return_value={"head": {"sha": SOURCE}}):
+            request = Mock(return_value={"content": encoded})
+            self.assertEqual(proposer.requested_prerelease("o/r", request), "1.4.0")
+            request.assert_called_once_with(["repos/o/r/contents/" + shared.PLAN + "?ref=" + SOURCE])
 
     def test_drafts_and_obsolete_prereleases_do_not_select_testing(self):
         _, version, testing = shared.choose([released("v1.2.0", testing=True), released(),
@@ -88,13 +106,15 @@ class ReleaseDecisionTests(unittest.TestCase):
     def test_dry_run_does_not_change_files_or_write_to_github(self):
         with patch.object(proposer, "releases", return_value=[released()]), \
                 patch.object(proposer, "pending", return_value=False), \
-                patch.object(proposer, "proposal", return_value=planned()), \
+                patch.object(proposer, "requested_prerelease", return_value="1.4.0"), \
+                patch.object(proposer, "proposal", return_value=planned()) as proposal, \
                 patch.object(proposer, "sync") as sync, \
                 patch.object(proposer, "run") as git, \
                 patch("sys.argv", ["release_pr.py", "--dry-run"]):
             proposer.main()
         sync.assert_not_called()
         git.assert_not_called()
+        proposal.assert_called_once_with([released()], prerelease_version="1.4.0")
 
     def test_stale_plan_can_be_reproposed_only_before_its_tag_moves(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -106,6 +126,7 @@ class ReleaseDecisionTests(unittest.TestCase):
                         patch.object(proposer, "REPO", root), \
                         patch.object(proposer, "releases", return_value=[released()]), \
                         patch.object(proposer, "pending", return_value=True), \
+                        patch.object(proposer, "requested_prerelease", return_value=None), \
                         patch.object(proposer, "run", return_value=reference), \
                         patch.object(proposer, "proposal", return_value=None) as proposal, \
                         patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
@@ -116,6 +137,45 @@ class ReleaseDecisionTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "already moved"):
                             proposer.main()
                         proposal.assert_not_called()
+
+    def test_replace_pending_refuses_a_new_prerelease_whose_draft_exists(self):
+        draft = released("v1.4.0", testing=True, draft=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            (root / shared.PLAN).write_text(json.dumps(dict(planned(), version="1.4.0", prerelease=True)))
+            with patch.object(proposer, "REPO", root), \
+                    patch.object(proposer, "releases", return_value=[released(), draft]), \
+                    patch.object(proposer, "pending", return_value=True), \
+                    patch.object(proposer, "run", return_value=BASE), \
+                    patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
+                with self.assertRaisesRegex(ValueError, "already created"):
+                    proposer.main()
+
+    def test_replacing_a_stale_merged_prerelease_keeps_the_requested_version(self):
+        published = [released()]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            (root / shared.PLAN).write_text(json.dumps(dict(planned(), version="1.4.0", prerelease=True)))
+            with patch.object(proposer, "REPO", root), \
+                    patch.object(proposer, "releases", return_value=published), \
+                    patch.object(proposer, "pending", return_value=True), \
+                    patch.object(proposer, "requested_prerelease", return_value=None), \
+                    patch.object(proposer, "run", side_effect=[BASE, ""]), \
+                    patch.object(proposer, "proposal", return_value=None) as proposal, \
+                    patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
+                proposer.main()
+            proposal.assert_called_once_with(published, prerelease_version="1.4.0")
+
+    def test_explicit_prerelease_request_fails_when_a_previous_plan_blocks_it(self):
+        with patch.object(proposer, "releases", return_value=[released()]), \
+                patch.object(proposer, "pending", return_value=True), \
+                patch.object(proposer, "proposal") as proposal, \
+                patch("sys.argv", ["release_pr.py", "--prerelease=1.4.0"]):
+            with self.assertRaisesRegex(ValueError, "pending release plan"):
+                proposer.main()
+        proposal.assert_not_called()
 
 
 class ReleaseNotesTests(unittest.TestCase):
@@ -142,6 +202,21 @@ class ReleaseNotesTests(unittest.TestCase):
         result = proposer.changelog("# Changelog\n\n## 1.2.1\n\nOld.\n", planned(True), [])
         self.assertIn("In-game acceptance remains pending", result)
         self.assertIn("## 1.2.1\n\nOld.", result)
+
+    def test_first_prerelease_gets_testing_notes_and_its_own_pr_summary(self):
+        plan = dict(planned(), version="1.4.0", prerelease=True)
+        result = proposer.changelog("# Changelog\n\n## 1.2.1\n\nOld.\n", plan, [])
+        self.assertIn("## 1.4.0\n\nTesting prerelease.", result)
+        self.assertNotIn("same version", result)
+        self.assertIn("première prérelease **1.4.0**", proposer.body(plan))
+
+    def test_first_prerelease_keeps_notes_already_on_main(self):
+        plan = dict(planned(), version="1.4.0", prerelease=True)
+        before = "# Changelog\n\n## 1.4.0\n\nManual installation notes.\n\n## 1.2.1\n\nOld.\n"
+        result = proposer.changelog(before, plan, ["fix: improve validation"])
+        self.assertEqual(result.count("## 1.4.0\n"), 1)
+        self.assertIn("Manual installation notes.", shared.notes(result, "1.4.0"))
+        self.assertIn("Improve validation", shared.notes(result, "1.4.0"))
 
     def test_pr_refresh_preserves_manual_checkboxes_and_notes(self):
         before = "Introduction\n" + proposer.body(planned()) + "\n- [x] Checked\nKeep my note"
@@ -196,8 +271,8 @@ class GitReleasePRTests(unittest.TestCase):
             self.prs[0].update(payload)
         return self.prs[0]
 
-    def prepare(self):
-        plan = proposer.proposal([released()], self.git)
+    def prepare(self, prerelease_version=None):
+        plan = proposer.proposal([released()], self.git, prerelease_version)
         text = proposer.changelog((self.repo / "CHANGELOG.md").read_text(), plan, ["fix(#47): improve capture"])
         (self.repo / "CHANGELOG.md").write_text(text)
         (self.repo / ".github").mkdir(exist_ok=True)
@@ -232,6 +307,29 @@ class GitReleasePRTests(unittest.TestCase):
         self.assertEqual(len(self.prs), 1)
         self.assertEqual(len(self.writes), 2)
         self.assertTrue(self.prs[0]["body"].endswith("\n- [x] Tested\nMy note"))
+
+    def test_retry_reconciles_pr_metadata_when_the_branch_update_already_succeeded(self):
+        self.commit("fix(#1): update release inputs")
+        source = self.git(["git", "rev-parse", "HEAD"])
+        self.git(["git", "push", "origin", "main"])
+        proposer.sync("owner/repo", self.prepare(), self.request, self.git)
+        self.git(["git", "switch", "--detach", source])
+        plan = self.prepare("1.4.0")
+
+        def disconnected(arguments, payload=None):
+            if payload is not None:
+                raise RuntimeError("could not edit PR")
+            return self.request(arguments)
+
+        with self.assertRaisesRegex(RuntimeError, "could not edit PR"):
+            proposer.sync("owner/repo", plan, disconnected, self.git)
+        branch = self.git(["git", "ls-remote", "origin", "refs/heads/release/next"])
+        self.assertIn(self.git(["git", "rev-parse", "HEAD"]), branch)
+        self.assertIn("1.2.2", self.prs[0]["title"])
+        proposer.sync("owner/repo", plan, self.request, self.git)
+        self.assertIn("1.4.0", self.prs[0]["title"])
+        self.assertIn("première prérelease **1.4.0**", self.prs[0]["body"])
+        self.assertEqual(branch, self.git(["git", "ls-remote", "origin", "refs/heads/release/next"]))
 
     def test_a_newer_main_prevents_pushing_a_stale_proposal(self):
         self.commit("fix(#1): fix")
