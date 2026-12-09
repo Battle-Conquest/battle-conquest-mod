@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2
+
+### Changes in this build
+
+- Installer les mises à jour approuvées depuis le garage
+- Fiabiliser la publication et préparer une première prérelease
+
 ## 1.3.1
 
 ### Changes in this build
