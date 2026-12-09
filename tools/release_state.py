@@ -54,7 +54,7 @@ def number(tag):
     return tuple(int(part) for part in match.groups())
 
 
-def choose(published):
+def choose(published, prerelease_version=None):
     visible = [item for item in published if not item["draft"]]
     for item in visible:
         number(item["tag_name"])
@@ -65,11 +65,21 @@ def choose(published):
     if len(testing) > 1:
         raise ValueError("multiple active prereleases; select one before proposing a release")
     if testing:
+        if prerelease_version and "v" + prerelease_version != testing[0]["tag_name"]:
+            raise ValueError("finish the active prerelease before starting a different version")
         return testing[0], testing[0]["tag_name"][1:], True
     if latest is None:
         raise ValueError("no published release to use as a baseline")
     major, minor, patch = number(latest["tag_name"])
+    if prerelease_version:
+        if number("v" + prerelease_version) <= (major, minor, patch):
+            raise ValueError("a new prerelease must be newer than the latest stable")
+        return latest, prerelease_version, True
     return latest, "%d.%d.%d" % (major, minor, patch + 1), False
+
+
+def refreshes_prerelease(plan):
+    return plan["prerelease"] and plan["base_tag"] == "v" + plan["version"]
 
 
 def digest(plan):
@@ -117,17 +127,17 @@ def confirmed(repo, plan, release, request=api, read_receipt=receipt):
 def validate(plan):
     if set(plan) != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
         raise ValueError("invalid release plan fields")
-    number("v" + plan["version"])
-    number(plan["base_tag"])
+    version = number("v" + plan["version"])
+    base = number(plan["base_tag"])
     if type(plan["prerelease"]) is not bool or type(plan["release_id"]) is not int:
         raise ValueError("invalid release plan state")
     if not SHA.fullmatch(plan["source"]) or not SHA.fullmatch(plan["base_ref"]):
         raise ValueError("invalid release plan commit")
-    expected = number(plan["base_tag"])
-    if not plan["prerelease"]:
-        expected = expected[:2] + (expected[2] + 1,)
-    if number("v" + plan["version"]) != expected:
-        raise ValueError("a release must refresh the prerelease or increment the patch")
+    if plan["prerelease"]:
+        if version < base:
+            raise ValueError("a prerelease must match or exceed its baseline version")
+    elif version != base[:2] + (base[2] + 1,):
+        raise ValueError("a stable release must increment the patch")
 
 
 def notes(changelog, version):

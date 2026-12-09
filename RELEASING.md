@@ -15,6 +15,10 @@ explicite, pas la voie normale.
   fusionné. Une prérelease active porte un numéro supérieur à la dernière stable.
 - Sans prérelease active, la version stable la plus élevée reçoit un incrément
   **patch**, même si les changements comprennent des fonctionnalités.
+- Pour commencer une prérelease, renseigner `prerelease_version` en lançant
+  manuellement **Mod release proposal** sur `main`. Choisir un numéro supérieur
+  à la dernière stable. La PR `release/next` conserve ce choix à chaque
+  actualisation et sa fusion déclenche la première publication.
 - Les releases stables et leurs tags ne sont jamais remplacés. Plusieurs
   préreleases actives, une version ambiguë ou un brouillon manuel occupant le
   numéro prévu bloquent la proposition, sans choisir une autre version.
@@ -55,6 +59,13 @@ réagit aux pushes sur `main`. Pour reprendre une proposition manuellement :
 
 ```bash
 gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main
+```
+
+Pour préparer, par exemple, la première prérelease `1.4.0` :
+
+```bash
+gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main \
+  -f prerelease_version=1.4.0
 ```
 
 La création ou l'actualisation d'une PR par `GITHUB_TOKEN` peut demander une
@@ -130,9 +141,9 @@ bibliothèques JavaScript, imports de la carte et licence. Un contrôle en éche
 bloque la publication avant toute modification des tags ou des releases.
 
 Un reçu `release-build.json` consigne le plan, le commit, le dossier WoT et les
-SHA-256 des fichiers. Il est joint après les autres fichiers ; une nouvelle
-stable reste en brouillon jusqu'à la fin des envois. Une prérelease peut être
-momentanément incomplète pendant le remplacement de ses fichiers.
+SHA-256 des fichiers. Il est joint après les autres fichiers. Une première
+publication reste en brouillon jusqu'à la fin des envois. Une prérelease déjà
+publiée peut être momentanément incomplète pendant le remplacement de ses fichiers.
 
 Après publication, une nouvelle proposition est demandée sur `main` pour
 reprendre les changements éventuellement arrivés pendant les envois. Une
