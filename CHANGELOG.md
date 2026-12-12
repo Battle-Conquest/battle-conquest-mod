@@ -7,6 +7,15 @@
 - Installer les mises à jour approuvées depuis le garage
 - Fiabiliser la publication et préparer une première prérelease
 
+### Changes in this build
+
+- Add sent battle history to mod settings
+- Check the live account before every battle batch
+- Keep account and link parameters out of login logs
+- Explain battle delivery before account linking
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.1
 
 ### Changes in this build
