@@ -14,7 +14,7 @@ import build_release
 
 POWERSHELL = os.environ.get('BC_UPDATE_TEST_POWERSHELL') or shutil.which('pwsh') or shutil.which('powershell.exe')
 SCRIPT = build_release.REPO / 'tools' / 'update_installer.ps1'
-GAME = '2.4.2.0'
+GAME = build_release.GAME_VERSION
 JOB = 'a' * 32
 MOD = 'eu.battle-conquest_1.2.0.wotmod'
 BUNDLE = 'battle-conquest-mod_1.2.0.zip'
@@ -23,7 +23,7 @@ FIXTURE = r"""
 function Get-GameProcess($GameProcessId, $Root) { return Get-Process -Id $PID }
 function Assert-GameClosed($Root) {}
 function Wait-GameExit($Game, $Root) {
-    if ((Get-FileHash -LiteralPath 'mods/2.4.2.0/eu.battle-conquest_1.1.0.wotmod').Hash -ne $env:BC_OLD_HASH) {
+    if ((Get-FileHash -LiteralPath 'mods/%s/eu.battle-conquest_1.1.0.wotmod').Hash -ne $env:BC_OLD_HASH) {
         throw 'Package was modified before WoT exited.'
     }
     if ($env:BC_TEST_CASE -eq 'changed while waiting') {
@@ -42,7 +42,7 @@ function Receive-File([uri]$Url, $Path, [long]$Limit) {
     Copy-Item -LiteralPath (Join-Path 'fixtures' $name) -Destination $Path
 }
 Invoke-BattleConquestUpdate 123 '1.1.0' '1.2.0' '%s'
-""" % (JOB, JOB, JOB)
+""" % (GAME, JOB, JOB, JOB)
 
 
 def sha(path):
@@ -63,6 +63,7 @@ class UpdaterPackagingTest(unittest.TestCase):
             a = build_release.stage_package(root / 'a', '1.1.0')
             b = build_release.stage_package(root / 'b', '1.2.0')
             impact = json.loads((a / 'update-impact.json').read_text())
+            self.assertEqual(impact['game_version'], GAME)
             self.assertEqual(impact, json.loads((b / 'update-impact.json').read_text()))
             (b / '_release_impact.py').unlink()
             (b / '_windows_installer.py').unlink()
