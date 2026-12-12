@@ -62,12 +62,31 @@ def _opened(monkey):
 
 
 def check_site_link_url():
+    import logging
+    from checks.destinations import _Capture
+    from battle_conquest.account import Account
     from battle_conquest.destinations import secret_hash
     from battle_conquest.site_link import Attempt
 
     places = _destinations()
-    attempt = Attempt(_Session(), places, '500123456', site='https://example.test')
-    url = attempt.url()
+    session = _Session()
+    player = Account(session, account_id=lambda: '500123456')
+    captured, opened = _Capture(), []
+    logger = logging.getLogger('battle_conquest')
+    standing = _opened(opened.append)
+    logger.addHandler(captured)
+    try:
+        player.install()
+        attempt = Attempt(session, places, player.account, site='https://example.test')
+        attempt.start()
+        attempt._poll()
+    finally:
+        logger.removeHandler(captured)
+        _opened(standing)
+    url, = opened
+    check('linking logs the browser action without the URL, account, hash or secret',
+          captured.said('opened in the browser') and not any(captured.said(value) for value in
+          ('/mod/link', player.account, secret_hash(attempt._secret), attempt._secret)))
 
     # The secret never travels: only its SHA-256, which the site stores. A site
     # that is breached therefore leaks nothing that can report a battle.
