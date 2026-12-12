@@ -14,6 +14,7 @@ import logging
 from battle_conquest import (account, battle_reports, battle_feedback, destinations, i18n, mods_list, notices, report_sender, quest_repairs, quest_garage_view,
                              results_request, settings_window, site_link)
 from battle_conquest.modes import MODES
+from battle_conquest.battle_history_view import HistoryWindow
 from battle_conquest.report_queue import Queue
 from battle_conquest.recovery_journal import Journal
 from battle_conquest.results_diagnostic import Diagnostic
@@ -60,9 +61,11 @@ def start(generation=0, reload_update=None):
         quest_repairs.install(_session, player, places, reports.arrived,
                               context=request_context, observe_stale=reports.arrived, requests=requests)
         from battle_conquest import garage_display
-        garage = garage_display.install(_session, player, places, sender, site)
+        history = HistoryWindow(_session, queue, places)
+        garage = garage_display.install(_session, player, places, sender, site,
+                                         input_blocked=history.active)
         battle_feedback.Feedback(_session, garage, reports, sender, requests)
-        page = settings_window.install(_session, site, places, sender, garage.view)
+        page = settings_window.install(_session, site, places, sender, garage.view, history)
         mods_list.install(_session)
         # After the page, which it falls back on: the garage's notice is how a
         # client without modsSettingsApi links at all.

@@ -329,7 +329,7 @@ class Sender(object):
         """A batch the destination has answered. Every verdict in it is final."""
         payload = answer(response)
         valid = verdicts(payload, batch)
-        snapshots, settled = {}, []
+        snapshots, settled, confirmed = {}, [], []
         recoverable = False
         for result in valid:
             report = batch[result['index']]
@@ -340,10 +340,11 @@ class Sender(object):
             settled.append(arena)
             if result['status'] in ('accepted', 'duplicate'):
                 snapshots[arena] = report.get('quest_details')
+                confirmed.append(report)
         if recoverable:
             self._block(target, 'account_mismatch')
         self._queue.mark(target.url, settled, account=batch[0]['account'],
-                         region=batch[0]['owner']['region'], snapshots=snapshots)
+                         region=batch[0]['owner']['region'], snapshots=snapshots, confirmed=confirmed)
         incomplete = len(valid) != len(batch)
         if incomplete:
             self._waiting[self._target_key(target)] = time.time() + _BACKOFF
