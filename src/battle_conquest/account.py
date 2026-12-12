@@ -46,7 +46,7 @@ class Account(object):
         if not account or account == self._account:
             return
         self._account = account
-        _logger.info('account %s logged in', account)
+        _logger.info('account logged in')
         for callback in list(self._listeners):
             try:
                 callback()
