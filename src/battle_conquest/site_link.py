@@ -94,7 +94,6 @@ def open_url(url):
     """A page in the player's own browser."""
     import BigWorld
 
-    _logger.info('opening %s', url)
     BigWorld.wg_openWebBrowser(url)
 
 
