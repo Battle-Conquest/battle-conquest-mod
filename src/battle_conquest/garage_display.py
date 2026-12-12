@@ -7,6 +7,7 @@ from battle_conquest import config, tournament_tracking
 from battle_conquest.display_preferences import Preferences
 from battle_conquest.garage_ready import garage_ready
 from battle_conquest.i18n import locale, tr
+from battle_conquest.notices import link_info
 from battle_conquest.quest_garage_text import metric_value, pending_values, progress_text, show_estimate, status_line
 from battle_conquest.report_sender import account_number, at_garage
 
@@ -145,6 +146,7 @@ class Displays(object):
                   'Connecting...' if garage.data is None and not garage.offline else None))
         return {'scope': self.scope, 'language': locale(), 'shown': ready and self.switches()['widget'],
                 'linked': linked, 'running': self.site.running, 'busy': garage.busy is not None,
+                'link_info': link_info() if not linked else '',
                 'labels': dict((label, tr(label)) for label in LABELS),
                 'selected': data.get('selected'), 'choices': [dict(row, status=tournament_tracking.choice_status(row)) for row in tournament_tracking.ordered(data.get('choices', []))],
                 'automatic': data.get('automatic_selection') is not None,

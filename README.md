@@ -36,9 +36,11 @@ Not affiliated with Wargaming.net. Derived from
    `mods/x.x.x.x/net.openwg/`. Leave `mods/configs/battle_conquest/` in place.
    A folder change alone does not need a new mod release. Changes to the game's
    APIs may still require a mod fix.
-3. Start the game. Once in the garage, a notification says the game is not
-   linked yet: click **Link my account** in it. Your browser opens on the site,
-   you confirm, and the mod writes its configuration itself. Nothing to type.
+3. Start the game. The garage card and notification explain what linking enables.
+   Click **Link my account** to confirm in your browser. Once confirmed, the mod
+   sends results from the garage for the modes the site tracks. Pausing in the
+   mod settings preserves reports already queued. Without the settings menu,
+   you can revoke access on [your mod page](https://battle-conquest.eu/my-mod).
 4. Play. Battles leave from the garage shortly after they end, including those
    whose results screen you never opened.
 
