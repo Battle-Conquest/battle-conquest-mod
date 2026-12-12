@@ -39,6 +39,7 @@ from checks.quest_garage import check_quest_garage, check_quest_garage_age, chec
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
 from checks.report_sender_responses import check_report_sender_responses
+from checks.battle_history import check_battle_history_delivery, check_battle_history_window
 from checks.quest_garage_scroll import check_quest_garage_scroll
 from checks.quest_garage_theme import check_quest_garage_theme
 from checks.i18n import check_i18n
@@ -207,6 +208,8 @@ def main():
         check_garage_ready()
         check_sender_after_capture()
         check_report_sender_responses()
+        check_battle_history_delivery()
+        check_battle_history_window()
         check_quest_garage_scroll()
         check_quest_garage_theme()
         check_i18n()
