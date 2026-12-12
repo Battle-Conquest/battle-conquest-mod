@@ -39,18 +39,24 @@ PREFIX = u'Battle-Conquest: '
 NOT_LINKED = u'this game is not linked to your account yet, so your battles are not sent.'
 
 
+def link_info():
+    return tr(u'After you confirm, the mod sends battle results from the garage for modes the site tracks. '
+              u'Pausing in mod settings keeps queued reports. Without the menu, revoke access on the site.')
+
+
 def link_anchor(text=u'Link my account'):
     return u'<a href="event:%s">%s</a>' % (ACTION, tr(text))
 
 
 def not_linked_text(clickable, page):
     """The notice for a game not linked, by what the player can do about it."""
+    message = u'%s %s' % (tr(NOT_LINKED), link_info())
     if clickable:
-        return u'%s%s %s' % (PREFIX, tr(NOT_LINKED), link_anchor())
+        return u'%s%s %s' % (PREFIX, message, link_anchor())
     if page:
-        return tr(u'%s%s Open the mods list, choose Battle-Conquest and click Link.') % (PREFIX, tr(NOT_LINKED))
+        return tr(u'%s%s Open the mods list, choose Battle-Conquest and click Link.') % (PREFIX, message)
     return (tr(u'%s%s Install modsSettingsApi and modsListApi (see the mod\'s README), then link it '
-            u'from the mods list.') % (PREFIX, tr(NOT_LINKED)))
+            u'from the mods list.') % (PREFIX, message))
 
 
 def ended_text(destination, clickable):
