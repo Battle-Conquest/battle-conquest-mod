@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 // Optional offline integration against an independent unicum.gg-mod checkout.
 // The normal suite uses synthetic widgets; no upstream code is vendored here.
 export async function checkUnicum(browser, script, css, reference) {
-    const source = name => readFileSync(join(reference, 'src/unicum/web/hangar', name), 'utf8');
-    const account = source('account_card.js').replace('__PANEL_ICONS__', '{}');
-    const chat = source('twitch_panel.js').replace('__PANEL_ICONS__', '{}');
-    const styles = source('account_card.css') + source('twitch_panel.css');
+    const root = join(reference, 'src/unicum');
+    // Unicum 0.12 split the shared hangar directory across two products.
+    const split = existsSync(join(root, 'core/web/hangar/account_card.js'));
+    const source = (product, name) => readFileSync(join(root, split ? product : '', 'web/hangar', name), 'utf8');
+    const account = source('core', 'account_card.js').replace('__PANEL_ICONS__', '{}');
+    const chat = source('twitch', 'twitch_panel.js').replace('__PANEL_ICONS__', '{}');
+    const styles = source('core', 'account_card.css') + source('twitch', 'twitch_panel.css');
     for (const [width, height] of [[1280, 720], [1920, 1080], [2560, 1440]]) {
         const page = await browser.newPage({viewport: {width, height}});
         const errors = [];
