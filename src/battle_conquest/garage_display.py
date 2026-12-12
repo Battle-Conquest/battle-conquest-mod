@@ -198,11 +198,11 @@ class Displays(object):
             _active = None
 
 
-def install(session, account, places, sender, site):
+def install(session, account, places, sender, site, input_blocked=None):
     global _active
     from battle_conquest.quest_garage import Garage
     from battle_conquest.quest_garage_view import Panel
-    displays = Displays(session, account, places, site, Panel(session))
+    displays = Displays(session, account, places, site, Panel(session, input_blocked=input_blocked))
     _active = displays
     from battle_conquest.hangar_inject import Bridge
     displays.bridge = Bridge(session)
