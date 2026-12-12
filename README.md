@@ -149,6 +149,8 @@ wheel input and preservation of independent chat scrolling.
 hide/show, Twitch dragging/windowed modes, placement failures and loader teardown.
 Set `BC_UNICUM_SOURCE` to a separate unicum.gg-mod checkout to also exercise
 its account/chat scripts with independent timers, input drafts and rapid dragging.
+Both the split core and Twitch sources (Unicum 0.12 and later) and the older
+shared hangar directory are supported.
 This optional check reads local sources and never downloads or vendors that mod.
 Real WoT rendering, Gameface input, Unicum coexistence and return from battle
 still require in-game acceptance; browser and Python fakes do not replace it.
