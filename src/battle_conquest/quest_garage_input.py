@@ -9,15 +9,16 @@ def point(event):
 
 
 class Input(object):
-    def __init__(self, session, panel, game=None):
+    def __init__(self, session, panel, game=None, blocked=None):
         self.session = session
         self.panel = panel
         self.game = game
+        self.blocked = blocked or (lambda: False)
         self.owned_keys = set()
 
     def active(self):
         panel = self.panel
-        active = (panel.root is not None and panel.root.visible and panel.garage is not None
+        active = (panel.root is not None and panel.root.visible and not self.blocked() and panel.garage is not None
                   and panel.garage.garage() and panel.garage.ready())
         if not active:
             panel.drag = panel.pressed = None
