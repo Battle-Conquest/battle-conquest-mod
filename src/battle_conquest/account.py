@@ -34,6 +34,11 @@ class Account(object):
     def account(self):
         return self._account
 
+    @property
+    def live_account(self):
+        """Read the client now, without changing the last login used by the UI."""
+        return self._account_id()
+
     def on_change(self, callback):
         self._listeners.append(callback)
 
