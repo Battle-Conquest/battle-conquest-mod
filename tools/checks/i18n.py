@@ -87,6 +87,11 @@ def check_i18n():
         site.verify()
         transport.sent.pop(0)['answer'](_Response(200, {'modes': ['random'], 'language': 'fr', 'account_id': account.account, 'region': 'eu'}))
         check('/api/mod/me also applies the linked account language', i18n.locale() == 'fr')
+        tooltip = settings_window.link_line(_Templates, False, False)['tooltip']
+        check('the French link tooltip and reminder explain how to stop sending',
+              u'Dès votre confirmation' in tooltip and u'rapports en attente' in tooltip
+              and u'révoquez l’accès' in notices.not_linked_text(True, False)
+              and notices.link_info() in tooltip)
         page = settings_window.template(settings_window.State(linked=True, modes=['random']), _Templates)
         from battle_conquest.modes import MODES
         check('every supported battle mode has a French display name without changing wire IDs',
@@ -108,6 +113,8 @@ def check_i18n():
         delayed = transport.sent.pop(0)['answer']
         account.account = '500999999'
         check('switching game accounts clears the previous language immediately', i18n.locale() == 'en')
+        check('another login cannot inherit the last link disclosure language',
+              'After you confirm' in settings_window.link_line(_Templates, False, False)['tooltip'])
         delayed(_Response(200, data))
         check('an old account response cannot restore its language', i18n.locale() == 'en')
         check('a preference bound to another WG account is rejected', not i18n.accept(data, account.account, destination.secret))

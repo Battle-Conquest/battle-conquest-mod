@@ -24,6 +24,7 @@ from battle_conquest.i18n import tr, locale
 import time
 
 from battle_conquest import mod_updates
+from battle_conquest.notices import link_info
 
 _logger = logging.getLogger('battle_conquest.settings_window')
 
@@ -41,9 +42,8 @@ UNLINK_VAR = 'unlink'
 CANCEL_VAR = 'cancelLink'
 PAGE_VAR = 'openPage'
 
-_LINK_TOOLTIP = ('{HEADER}Link{/HEADER}{BODY}Opens your browser on Battle-Conquest, where you confirm with '
-                 'your account: nothing to type, no file to create. Your Wargaming account has to be linked '
-                 'on the site first.{/BODY}')
+_LINK_TOOLTIP = (u'{HEADER}Link{/HEADER}{BODY}Link your Wargaming account on the site first. '
+                 u'This button opens your browser for confirmation. %s{/BODY}')
 
 _UNLINK_TOOLTIP = ('{HEADER}Unlink{/HEADER}{BODY}This game stops sending your battles and forgets its key. '
                    'To revoke the key on the site as well, open your page there.{/BODY}')
@@ -107,7 +107,7 @@ def link_line(templates, linked, running):
         return _button_line(templates, text, UNLINK_VAR, tr('Unlink'), tr(_UNLINK_TOOLTIP))
     if running:
         return _button_line(templates, text, CANCEL_VAR, tr('Cancel'))
-    return _button_line(templates, text, LINK_VAR, tr('Link'), tr(_LINK_TOOLTIP))
+    return _button_line(templates, text, LINK_VAR, tr('Link'), tr(_LINK_TOOLTIP) % link_info())
 
 
 def template(state, templates=None):

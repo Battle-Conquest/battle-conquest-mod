@@ -135,6 +135,12 @@ def check_notices_texts():
     clickable = not_linked_text(True, False)
     check('a clickable notice carries the link action', 'href="event:%s"' % ACTION in clickable)
     check('and says battles are not sent until then', 'not sent' in clickable)
+    for action, page in ((True, False), (False, True), (False, False)):
+        text = not_linked_text(action, page)
+        check('each linking route explains delivery, pausing and revocation',
+              all(part in text for part in ('After you confirm', 'from the garage', 'modes the site tracks',
+                                            'keeps queued reports', 'revoke access on the site')))
+    check('the disclosure precedes the action', clickable.index('After you confirm') < clickable.index('href='))
     check('without a link but with the page, it sends the player to the mods list',
           'mods list' in not_linked_text(False, True) and 'href' not in not_linked_text(False, True))
     check('without either, it names the two mods the page needs',

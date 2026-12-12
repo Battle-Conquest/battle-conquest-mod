@@ -27,10 +27,16 @@ try {
             <div class="UnicumAccountCard">Unicum</div><div class="UnicumTwitchPanel">Chat</div>`);
         await page.evaluate(({script, language}) => {
             window.commands = [];
+            // A periodic heartbeat can land between a click and its assertion.
+            window.lastAction = () => commands.filter(item => item.action !== 'ready').at(-1);
             const labels = language === 'fr' ? {'Details': 'Détails', 'Close': 'Fermer', 'Settings': 'Réglages',
+                'Account: confirm in your browser': 'Compte : confirmez dans le navigateur',
                 'Choose a quest': 'Choisir une quête', 'Link my account': 'Lier mon compte', 'MOD ESTIMATE': 'MOD (indicatif)',
                 'Reload': 'Actualiser'} : {};
             window.payload = {scope: 'A', shown: true, linked: false, running: false, labels,
+                link_info: language === 'fr'
+                    ? 'Dès votre confirmation, le mod envoie depuis le garage les résultats des modes suivis par le site. La pause dans les réglages du mod conserve les rapports en attente. Sans ce menu, révoquez l’accès sur le site.'
+                    : 'After you confirm, the mod sends battle results from the garage for modes the site tracks. Pausing in mod settings keeps queued reports. Without the menu, revoke access on the site.',
                 selected: null, choices: [], automatic: false, criteria: [], status: 'Online', has_data: false};
             window.model = {model: {snapshot: JSON.stringify(window.payload), onAction: action => window.commands.push(action)}};
             window.card = new Function('api', script)({model: window.model, report: message => {throw new Error(message);}});
@@ -52,15 +58,25 @@ try {
         assert.equal(titleColor, 'rgb(230, 226, 216)');
         assert.equal(await settings.locator('svg path').evaluate(el => getComputedStyle(el).fill), titleColor);
         await settings.click();
-        assert.equal(await page.evaluate(() => commands.at(-1).action), 'settings');
-        await card.getByText(language === 'fr' ? 'Lier mon compte' : 'Link my account', {exact: true}).click();
-        assert.equal(await page.evaluate(() => commands.at(-1).action), 'link');
-        await page.evaluate(() => update({linked: true, has_data: true,
+        assert.equal(await page.evaluate(() => lastAction().action), 'settings');
+        const info = card.getByText(await page.evaluate(() => payload.link_info), {exact: true});
+        const linkButton = card.getByText(language === 'fr' ? 'Lier mon compte' : 'Link my account', {exact: true});
+        assert.ok(await info.isVisible());
+        assert.ok(await info.evaluate(el => el.scrollWidth <= el.clientWidth));
+        const box = await info.boundingBox();
+        assert.ok(box.y + box.height <= (await linkButton.boundingBox()).y);
+        await linkButton.click();
+        assert.equal(await page.evaluate(() => lastAction().action), 'link');
+        await page.evaluate(() => update({running: true}));
+        await card.getByText(language === 'fr' ? 'Compte : confirmez dans le navigateur' : 'Account: confirm in your browser', {exact: true}).waitFor();
+        assert.ok(await info.isHidden());
+        await page.evaluate(() => update({linked: true, running: false, has_data: true,
             selected: {key: 'individual:1', title: '<script>quest</script>'},
             choices: [{key: 'individual:1', title: '<script>quest</script>', status: 'active'}, {key: 'session:2', title: 'Finished challenge', status: 'settled'}],
             criteria: Array.from({length: 9}, (_, i) => ({label: `Objective ${i}`, target: 100,
                 values: i === 0 ? {official: '20 + ?', estimate: 'Unavailable'} : {official: i === 1 ? '100 (+25)' : String(i)}}))}));
         await page.waitForFunction(() => document.querySelectorAll('.BattleConquestGarage_metric').length === 9);
+        assert.ok(await info.isHidden());
         assert.equal(await card.locator('script').count(), 0);
         assert.match(await card.textContent(), /20 \+ \?/);
         assert.match(await card.textContent(), /Battle-Conquest: 100 \(\+25\)/);
@@ -90,7 +106,7 @@ try {
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
-        assert.equal(await page.evaluate(() => commands.at(-1).selection), 'session:2');
+        assert.equal(await page.evaluate(() => lastAction().selection), 'session:2');
         for (const [name, action] of [[language === 'fr' ? 'Détails' : 'Details', 'details'],
                                       [language === 'fr' ? 'Actualiser' : 'Reload', 'reload']]) {
             const button = card.getByRole('button', {name, exact: true});
@@ -129,14 +145,16 @@ try {
         assert.equal(await card.locator('.BattleConquestGarage_choose').isEnabled(), true, 'a sole active objective must not lock manual choices');
         await card.locator('.BattleConquestGarage_choose').click();
         await page.getByRole('option', {name: 'Finished challenge — settled'}).click();
-        assert.equal(await page.evaluate(() => commands.at(-1).selection), 'session:2');
+        assert.equal(await page.evaluate(() => lastAction().selection), 'session:2');
         await page.evaluate(() => update({selected: {key: 'session:2', title: 'Finished challenge'}, automatic: false,
             criteria: [{label: 'Final damage', target: 100, values: {official: '75', estimate: 'Unavailable'}}]}));
         await page.waitForFunction(() => document.querySelector('.BattleConquestGarage_choose').textContent === 'Finished challenge');
         assert.match(await card.textContent(), /75/);
         for (const patch of [{busy: true}, {busy: false, blocked: true}]) {
             await page.evaluate(patch => update(patch), patch);
-            await page.waitForFunction(() => document.querySelector('.BattleConquestGarage_choose').disabled);
+            await page.waitForFunction(([button, busy]) => button.disabled === busy
+                && document.querySelector('.BattleConquestGarage_choose').disabled,
+                [await reload.elementHandle(), patch.busy]);
             assert.equal(await card.locator('.BattleConquestGarage_choose').isDisabled(), true);
             assert.equal(await card.locator('.BattleConquestGarage_choose .BattleConquestGarage_buttonText')
                 .evaluate(el => getComputedStyle(el).color), 'rgb(140, 137, 129)');
@@ -150,8 +168,10 @@ try {
             }
         }
         await page.evaluate(() => update({blocked: false}));
+        // Consume the last visible snapshot before closing, or it can reopen the card.
+        await page.waitForFunction(() => !document.querySelector('.BattleConquestGarage_choose').disabled);
         await card.getByRole('button', {name: language === 'fr' ? 'Fermer' : 'Close', exact: true}).click();
-        assert.equal(await page.evaluate(() => commands.at(-1).scope), 'B');
+        assert.deepEqual(await page.evaluate(() => lastAction()), {action: 'close', selection: '', scope: 'B'});
         assert.equal(await page.locator('.UnicumAccountCard').evaluate(el => el.getBoundingClientRect().top), 208);
         await page.evaluate(() => update({shown: true, status: 'Restored', automatic: false}));
         await card.waitFor({state: 'visible'});

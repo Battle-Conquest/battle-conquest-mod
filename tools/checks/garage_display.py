@@ -47,8 +47,13 @@ def check_garage_displays():
     try:
         garage.tick()
         scope = display.scope
+        places.linked = False
+        check('the card explains sending before linking without optional settings',
+              'revoke access on the site' in display.snapshot(True)['link_info'])
         display.command({'scope': scope, 'action': 'link'})
         check('the card reuses the existing link service', actions == ['link'])
+        places.linked = True
+        check('the linked card drops the disclosure', not display.snapshot(True)['link_info'])
         account.account = '456'
         display.command({'scope': scope, 'action': 'link'})
         check('a delayed old-account command cannot start linking', actions == ['link'])
