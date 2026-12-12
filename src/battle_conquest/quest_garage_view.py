@@ -15,8 +15,9 @@ STORE = os.path.join(config.CONFIG_DIR, 'garage-panel.json')
 
 
 class Panel(object):
-    def __init__(self, session, store=STORE):
+    def __init__(self, session, store=STORE, input_blocked=None):
         self.session, self.store = session, store
+        self.input_blocked = input_blocked
         self.root = self.title = self.body = self.garage = None
         self.collapsed = False
         self.position = (32.0, 120.0, 0.2)
@@ -91,7 +92,7 @@ class Panel(object):
         self.attached = True
         if self.session is not None:
             from battle_conquest.quest_garage_input import Input
-            Input(self.session, self).install()
+            Input(self.session, self, blocked=self.input_blocked).install()
         _logger.info('garage geometry feedback-v14: viewport=%s position=%s size=%s projected=%s',
                      screen_size(), self.position, (self.root.width, self.root.height), self.root.localToScreen((0, 0)))
         _logger.info('garage theme: baked-dds background=%s material=%s colour=%s',

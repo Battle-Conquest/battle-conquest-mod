@@ -1,9 +1,7 @@
 """The mod's page in izeberg's modsSettingsApi window.
 
-Everything the player can do with this mod is here: link it to their
-Battle-Conquest account, see that battles are leaving, pause sending, or
-unlink. There is nothing else to set -- what is sent is decided by the site,
-which says which modes it scores when the link is made.
+The page provides account linking, delivery status and access to the
+battle history. The site decides which modes are sent.
 
 Optional, as both APIs are: they come with most modpacks and are not shipped
 with this mod. Without them this does nothing, and the garage notice
@@ -24,6 +22,7 @@ from battle_conquest.i18n import tr, locale
 import time
 
 from battle_conquest import mod_updates
+from battle_conquest.battle_history_view import TITLE as HISTORY_TITLE
 
 _logger = logging.getLogger('battle_conquest.settings_window')
 
@@ -40,6 +39,7 @@ LINK_VAR = 'link'
 UNLINK_VAR = 'unlink'
 CANCEL_VAR = 'cancelLink'
 PAGE_VAR = 'openPage'
+HISTORY_VAR = 'openBattleHistory'
 
 _LINK_TOOLTIP = ('{HEADER}Link{/HEADER}{BODY}Opens your browser on Battle-Conquest, where you confirm with '
                  'your account: nothing to type, no file to create. Your Wargaming account has to be linked '
@@ -128,10 +128,11 @@ def template(state, templates=None):
         templates.createLabel(waiting_label(state.waiting)),
         templates.createLabel(tr('Reports isolated: %d. See game.log.') % state.isolated)
         if state.isolated else templates.createEmpty(0),
-        templates.createEmpty(_SPACER),
-        _heading(templates, tr('Mod updates')),
-        templates.createLabel(state.update),
     ]
+    if state.history:
+        sending.append(_button_line(templates, tr(HISTORY_TITLE), HISTORY_VAR, tr('Open')))
+    sending += [templates.createEmpty(_SPACER), _heading(templates, tr('Mod updates')),
+                templates.createLabel(state.update)]
     if state.displays is not None:
         account += [templates.createEmpty(_SPACER), _heading(templates, tr('Garage windows'))]
         for name, title in (('widget', 'Show garage card'), ('details', 'Show detailed window')):
@@ -143,7 +144,8 @@ def template(state, templates=None):
 class State(object):
     """What the page shows, compared as a whole to know when to redraw it."""
 
-    def __init__(self, linked=False, running=False, modes=(), enabled=True, last=u'', waiting=0, update=u'', isolated=0, scope=None, displays=None):
+    def __init__(self, linked=False, running=False, modes=(), enabled=True, last=u'', waiting=0,
+                 update=u'', isolated=0, scope=None, displays=None, history=False):
         self.linked = linked
         self.running = running
         self.modes = tuple(modes)
@@ -155,9 +157,11 @@ class State(object):
         self.language = locale()
         self.scope = scope
         self.displays = displays
+        self.history = history
 
     def key(self):
-        return (self.linked, self.running, self.modes, self.enabled, self.last, self.waiting, self.update, self.language, self.isolated, self.scope, self.displays)
+        return (self.linked, self.running, self.modes, self.enabled, self.last, self.waiting,
+                self.update, self.language, self.isolated, self.scope, self.displays, self.history)
 
     def __eq__(self, other):
         return isinstance(other, State) and self.key() == other.key()
@@ -168,12 +172,13 @@ class State(object):
 
 class SettingsWindow(object):
 
-    def __init__(self, session, site, destinations, sender=None, displays=None):
+    def __init__(self, session, site, destinations, sender=None, displays=None, history=None):
         self._session = session
         self._site = site
         self._destinations = destinations
         self._sender = sender
         self._displays = displays
+        self._history = history
         self._preview_displays = {}
         self._state = None
         self._alive = True
@@ -232,6 +237,7 @@ class SettingsWindow(object):
         sender = self._sender
         blocked = current is not None and current.blocked
         return State(linked=linked, scope=self._scope(),
+                     history=self._history is not None and self._history.available(),
                      displays=self._displays.switches() if self._displays is not None else None,
                      running=self._site.running,
                      modes=current.modes if current is not None else (),
@@ -250,6 +256,8 @@ class SettingsWindow(object):
     def _check_state(self):
         if not self._alive:
             return
+        if self._history is not None:
+            self._history.refresh()
         state = self.state()
         if state == self._state:
             return
@@ -321,6 +329,8 @@ class SettingsWindow(object):
     def _on_window_closed(self):
         self._preview_enabled = None
         self._preview_displays = {}
+        if self._history is not None:
+            self._history.close()
 
     def _register(self):
         self._window_handler = self._scoped(self._on_window)
@@ -363,6 +373,8 @@ class SettingsWindow(object):
         elif var_name == PAGE_VAR:
             from battle_conquest.site_link import open_url
             open_url(self._site.page)
+        elif var_name == HISTORY_VAR and self._state.history:
+            self._session.callback(0.0, self._scoped(self._history.open))
         else:
             return
         self._check_state()
@@ -392,7 +404,7 @@ class SettingsWindow(object):
         return getattr(self._api, '_ModsSettingsApi__instance', self._api)
 
 
-def install(session, site, destinations, sender=None, displays=None):
-    window = SettingsWindow(session, site, destinations, sender, displays)
+def install(session, site, destinations, sender=None, displays=None, history=None):
+    window = SettingsWindow(session, site, destinations, sender, displays, history)
     window.install()
     return window

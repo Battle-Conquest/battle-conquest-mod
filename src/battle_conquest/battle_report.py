@@ -13,7 +13,7 @@ counts. So every reading here refuses rather than approximates.
 import logging
 import time
 
-from battle_conquest import modes
+from battle_conquest import battle_history, modes
 from battle_conquest.quest_details import details_of
 
 
@@ -241,6 +241,7 @@ def report_of(results, mode=None, now=None, constants=None):
         'outcome': outcome,
         'survived': survived(vehicles),
         'metrics': metrics_of(vehicles),
+        'history_observations': battle_history.observations(common, vehicles),
     }
     if mode == 'other':
         submode = modes.event_submode(common.get('bonusType'), constants)
