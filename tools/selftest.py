@@ -38,7 +38,7 @@ from checks.garage_history import check_garage_history
 from checks.quest_garage import check_quest_garage, check_quest_garage_age, check_quest_garage_panel, check_quest_garage_platoon
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
-from checks.report_sender_responses import check_report_sender_responses
+from checks.report_sender_responses import check_live_account_before_delivery, check_report_sender_responses
 from checks.quest_garage_scroll import check_quest_garage_scroll
 from checks.quest_garage_theme import check_quest_garage_theme
 from checks.i18n import check_i18n
@@ -207,6 +207,7 @@ def main():
         check_garage_ready()
         check_sender_after_capture()
         check_report_sender_responses()
+        check_live_account_before_delivery()
         check_quest_garage_scroll()
         check_quest_garage_theme()
         check_i18n()

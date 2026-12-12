@@ -246,11 +246,11 @@ class Sender(object):
         active = next((current for current in self.targets()
                        if current.url == target.url and current.headers == target.headers
                        and current.owner == target.owner), None)
-        account = getattr(self._account, 'account', None)
-        # A backlog can span several responses. A fresh link/account or a new
-        # battle must stop the old work just as it stops the initial drain.
+        # A garage event or a batch reply can beat the next login poll.
+        # The cached link must still belong to the live player for every POST.
+        account = self._account.live_account
         if (not self._garage() or active is None or self._target_key(target) in self._stopped
-                or not reports or reports[0].get('account') != account):
+                or not account or active.owner != (config.REGION, account)):
             self._send(work[1:])
             return
         reports = [report for report in reports
