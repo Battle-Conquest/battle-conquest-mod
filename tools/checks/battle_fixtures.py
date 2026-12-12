@@ -89,6 +89,10 @@ class Player(object):
     def __init__(self, account=ACCOUNT):
         self.account = account
 
+    @property
+    def live_account(self):
+        return self.account
+
 
 def owned(report, account=None):
     """A report captured with verified ownership, rather than a legacy stamp."""
