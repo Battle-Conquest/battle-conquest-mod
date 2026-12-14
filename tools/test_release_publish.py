@@ -117,18 +117,31 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertFalse(hub.items[0]["draft"])
         self.assertEqual(hub.refs, {"v1.2.2": COMMIT})
         self.assertIn("Reviewed notes", hub.items[0]["body"])
+        self.assertNotIn("prerelease", hub.writes[-1][1])
+        self.assertNotIn("make_latest", hub.writes[-1][1])
         self.assertEqual(hub.uploads[-1][4], str(self.root / shared.RECEIPT))
         self.assertTrue(shared.completed(planned(True), hub.records["v1.2.2"], hub.items[0]))
 
-    def test_stable_patch_uses_a_draft_until_all_assets_are_uploaded(self):
+    def test_default_patch_is_published_as_prerelease_without_marking_latest(self):
         hub = GitHub()
         self.publish(hub)
         self.assertEqual(hub.refs, {"v1.2.1": BASE, "v1.2.2": COMMIT})
         target = hub.items[-1]
-        self.assertFalse(target["prerelease"])
+        self.assertTrue(target["prerelease"])
         self.assertFalse(target["draft"])
-        self.assertEqual(hub.writes[0][1]["draft"], True)
-        self.assertEqual(hub.writes[-1][1]["make_latest"], "true")
+        self.assertTrue(hub.writes[0][1]["draft"])
+        for payload in (hub.writes[0][1], hub.writes[-1][1]):
+            self.assertTrue(payload["prerelease"])
+            self.assertEqual(payload["make_latest"], "false")
+
+    def test_legacy_stable_plan_is_rejected_before_github_calls(self):
+        hub = GitHub()
+        with patch.object(publisher, "releases") as releases:
+            with self.assertRaisesRegex(ValueError, "requires a prerelease plan"):
+                self.publish_plan(hub, dict(planned(), prerelease=False))
+        releases.assert_not_called()
+        self.assertFalse(hub.writes)
+        self.assertFalse(hub.uploads)
 
     def test_new_prerelease_stays_draft_until_receipt_and_resumes_without_moving_stable(self):
         hub = GitHub()
@@ -183,7 +196,7 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertEqual(receipt['game_version'], build_release.GAME_VERSION)
         self.assertEqual(receipt['files'][self.files[1].name], hashlib.sha256(self.files[1].read_bytes()).hexdigest())
 
-    def test_completed_plan_is_idempotent_for_both_release_types(self):
+    def test_completed_plan_is_idempotent_for_new_and_refreshed_prereleases(self):
         for testing in (False, True):
             with self.subTest(testing=testing):
                 hub = GitHub(testing)
@@ -203,7 +216,7 @@ class ReleasePublicationTests(unittest.TestCase):
                     self.publish(hub, testing)
                 self.assertEqual((len(hub.writes), len(hub.uploads)), before)
 
-    def test_interrupted_upload_resumes_same_version_without_publishing_a_partial_stable(self):
+    def test_interrupted_upload_resumes_same_prerelease_without_publishing_a_partial_draft(self):
         for testing in (False, True):
             with self.subTest(testing=testing):
                 hub = GitHub(testing)
@@ -237,7 +250,7 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertFalse(hub.writes)
         self.assertFalse(hub.uploads)
 
-    def test_new_testing_release_during_review_blocks_stable_publication(self):
+    def test_other_prerelease_started_during_review_blocks_new_publication(self):
         hub = GitHub()
         hub.items.append(released("v1.3.0", testing=True, identity=2))
         with self.assertRaisesRegex(ValueError, "state changed"):

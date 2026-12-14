@@ -2,7 +2,8 @@
 
 Les changements intégrés sur `main` alimentent une seule PR automatique,
 `release/next`. **Sa fusion reste manuelle** et déclenche la construction,
-les contrôles puis la publication GitHub.
+les contrôles puis la publication GitHub d'une prérelease. La promotion en
+stable et le marquage `Latest` sont manuels.
 
 Les sources de cette procédure sont `.github/workflows/release-pr.yml`,
 `.github/workflows/release.yml` et `tools/release_{pr,publish,state}.py`.
@@ -13,12 +14,13 @@ explicite, pas la voie normale.
 - Une prérelease active est actualisée **avec le même numéro et le même statut**,
   en remplaçant ses fichiers et en déplaçant uniquement son tag sur le commit
   fusionné. Une prérelease active porte un numéro supérieur à la dernière stable.
-- Sans prérelease active, la version stable la plus élevée reçoit un incrément
-  **patch**, même si les changements comprennent des fonctionnalités.
-- Pour commencer une prérelease, renseigner `prerelease_version` en lançant
+- Sans prérelease active, GitHub Actions propose une nouvelle prérelease avec
+  un incrément **patch** sur la version stable la plus élevée, même si les
+  changements comprennent des fonctionnalités.
+- Pour choisir un autre numéro, renseigner `prerelease_version` en lançant
   manuellement **Mod release proposal** sur `main`. Choisir un numéro supérieur
   à la dernière stable. La PR `release/next` conserve ce choix à chaque
-  actualisation et sa fusion déclenche la première publication.
+  actualisation.
 - Les releases stables et leurs tags ne sont jamais remplacés. Plusieurs
   préreleases actives, une version ambiguë ou un brouillon manuel occupant le
   numéro prévu bloquent la proposition, sans choisir une autre version.
@@ -61,7 +63,7 @@ réagit aux pushes sur `main`. Pour reprendre une proposition manuellement :
 gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main
 ```
 
-Pour préparer, par exemple, la première prérelease `1.4.0` :
+Pour choisir, par exemple, `1.4.0` comme prochaine prérelease :
 
 ```bash
 gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main \
@@ -83,10 +85,9 @@ Sa description conserve les notes et cases utilisateur hors de la section
 marquée ; les notes du changelog sont régénérées depuis `main`, donc les retouches
 propres à la branche de release doivent être faites juste avant la fusion.
 
-Pour une version stable, effectuer la recette utile avec les sources à publier
-avant de fusionner : liaison, panneau du garage, bataille prise en charge et
-réception unique sur le site. La publication automatique vérifie le paquet
-compilé mais ne remplace pas ce test en jeu.
+Avant de promouvoir une version en stable, effectuer la recette sur le ZIP
+publié en prérelease. Vérifier la liaison, le panneau du garage, une bataille
+prise en charge et sa réception unique sur le site.
 
 Une prérelease représente un test en cours. Chaque actualisation impose de
 **télécharger de nouveau le ZIP**, même si son numéro est identique ; les alertes
@@ -120,8 +121,9 @@ la proposition pour recalculer la suite.
 ## Construction et reprise après échec
 
 **Mod release** démarre après la fusion manuelle de `release/next`. Il extrait
-le commit fusionné, vérifie qu'il appartient à `main` et que les sources n'ont
-pas changé depuis la proposition, puis lance les tests Python 3, les selftests
+le commit fusionné et exige un plan de prérelease, y compris lors d'une reprise
+manuelle. Il vérifie que le commit appartient à `main` et que les sources
+correspondent à la proposition, puis lance les tests Python 3, les selftests
 Python 2.7, la construction et le contrôle du `.wotmod` compilé. Python 2.7.18
 s'exécute dans un conteneur sans réseau, avec les sources en lecture seule.
 
@@ -167,19 +169,22 @@ PR fusionnée avec des sources devenues différentes font échouer la publicatio
 avant remplacement des fichiers. Résoudre cet état explicitement ; ne pas forcer
 un tag stable ni supprimer le plan fusionné pour débloquer le bot.
 
-Si les sources ont changé pendant la revue ou si la prérelease a été promue,
-la publication n'a pas commencé. Préparer un nouveau plan à relire et fusionner
-manuellement avec :
+Si la publication est bloquée avant d'avoir démarré, préparer un nouveau plan
+à relire et à fusionner manuellement. C'est aussi la procédure pour un ancien
+plan de release stable dont la publication est encore en attente.
 
 ```bash
 gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main \
   -f replace_pending=true
 ```
 
-Cette option refuse de remplacer un plan dont la publication a déjà déplacé le
-tag ; reprendre alors la publication d'origine. Un brouillon occupant le numéro
-prévu doit également être terminé avec son plan d'origine.
-La reprise d'un plan obsolète conserve le numéro de première prérelease choisi.
+Cette option vérifie que la publication n'a encore créé ni brouillon ni tag et
+qu'elle n'a pas déplacé le tag d'une prérelease. Si les envois ont déjà
+commencé, reprendre le plan de prérelease d'origine. Pour un ancien plan
+stable déjà commencé, résoudre manuellement le brouillon ou le tag créé avant
+de préparer une prérelease.
+La reprise d'un plan obsolète conserve un numéro choisi via
+`prerelease_version` lorsqu'il diffère du patch proposé automatiquement.
 Pendant qu'un plan est en attente de publication, une nouvelle demande explicite
 de prérelease doit être relancée après résolution du plan en cours.
 

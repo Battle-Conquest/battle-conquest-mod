@@ -22,40 +22,41 @@ def released(tag="v1.2.1", testing=False, draft=False, identity=1):
 
 
 def planned(testing=False):
-    return dict(version="1.2.2", prerelease=testing, source=SOURCE, base_ref=BASE,
+    return dict(version="1.2.2", prerelease=True, source=SOURCE, base_ref=BASE,
                 base_tag="v1.2.2" if testing else "v1.2.1", release_id=1)
 
 
 class ReleaseDecisionTests(unittest.TestCase):
     def test_numeric_latest_stable_gets_patch_not_minor(self):
-        baseline, version, testing = shared.choose([released("v1.2.9"), released("v1.2.10")])
-        self.assertEqual((baseline["tag_name"], version, testing), ("v1.2.10", "1.2.11", False))
+        baseline, version = shared.choose([released("v1.2.9"), released("v1.2.10")])
+        self.assertEqual((baseline["tag_name"], version), ("v1.2.10", "1.2.11"))
 
     def test_active_prerelease_keeps_version_and_status(self):
-        baseline, version, testing = shared.choose([released(), released("v1.3.0", testing=True)])
-        self.assertEqual((baseline["tag_name"], version, testing), ("v1.3.0", "1.3.0", True))
+        baseline, version = shared.choose([released(), released("v1.3.0", testing=True)])
+        self.assertTrue(baseline["prerelease"])
+        self.assertEqual((baseline["tag_name"], version), ("v1.3.0", "1.3.0"))
 
     def test_explicit_new_prerelease_uses_the_stable_baseline(self):
         stable = released("v1.3.1")
-        self.assertEqual(shared.choose([stable], "1.4.0"), (stable, "1.4.0", True))
-        shared.validate(dict(planned(), version="1.4.0", prerelease=True))
+        self.assertEqual(shared.choose([stable], "1.4.0"), (stable, "1.4.0"))
+        shared.validate(dict(planned(), version="1.4.0"))
         with self.assertRaisesRegex(ValueError, "newer"):
             shared.choose([stable], "1.3.1")
         with self.assertRaisesRegex(ValueError, "active prerelease"):
             shared.choose([stable, released("v1.3.2", testing=True)], "1.4.0")
 
     def test_open_pr_persists_a_new_prerelease_request_at_its_reviewed_head(self):
-        new = dict(planned(), version="1.4.0", prerelease=True)
-        encoded = base64.b64encode(json.dumps(new).encode()).decode()
-        with patch.object(proposer, "open_pr", return_value={"head": {"sha": SOURCE}}):
-            request = Mock(return_value={"content": encoded})
-            self.assertEqual(proposer.requested_prerelease("o/r", request), "1.4.0")
-            request.assert_called_once_with(["repos/o/r/contents/" + shared.PLAN + "?ref=" + SOURCE])
+        for plan, expected in ((planned(), None), (dict(planned(), version="1.4.0"), "1.4.0")):
+            with self.subTest(plan=plan), patch.object(proposer, "open_pr", return_value={"head": {"sha": SOURCE}}):
+                encoded = base64.b64encode(json.dumps(plan).encode()).decode()
+                request = Mock(return_value={"content": encoded})
+                self.assertEqual(proposer.requested_prerelease("o/r", request), expected)
+                request.assert_called_once_with(["repos/o/r/contents/" + shared.PLAN + "?ref=" + SOURCE])
 
     def test_drafts_and_obsolete_prereleases_do_not_select_testing(self):
-        _, version, testing = shared.choose([released("v1.2.0", testing=True), released(),
-                                             released("v1.4.0", draft=True)])
-        self.assertEqual((version, testing), ("1.2.2", False))
+        stable = released()
+        self.assertEqual(shared.choose([released("v1.2.0", testing=True), stable,
+                                        released("v1.4.0", draft=True)]), (stable, "1.2.2"))
 
     def test_multiple_active_prereleases_and_unknown_tags_fail(self):
         for items in ([], [released("nightly")],
@@ -66,7 +67,8 @@ class ReleaseDecisionTests(unittest.TestCase):
     def test_plan_validation_prevents_version_and_ref_injection(self):
         shared.validate(planned())
         shared.validate(planned(True))
-        for changes in ({"version": "1.3.0"}, {"prerelease": "false"}, {"source": "main"},
+        shared.validate(dict(planned(), prerelease=False))
+        for changes in ({"version": "1.2.0"}, {"prerelease": "false"}, {"source": "main"},
                         {"base_ref": "v1.2.1\n"}, {"release_id": True}, {"unexpected": True}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 shared.validate(dict(planned(), **changes))
@@ -115,6 +117,17 @@ class ReleaseDecisionTests(unittest.TestCase):
         sync.assert_not_called()
         git.assert_not_called()
         proposal.assert_called_once_with([released()], prerelease_version="1.4.0")
+
+    def test_completed_legacy_stable_plan_allows_another_proposal(self):
+        plan = dict(planned(), prerelease=False)
+        release = released("v1.2.2")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            (root / shared.PLAN).write_text(json.dumps(plan))
+            with patch.object(shared, "confirmed", return_value=True) as confirmed:
+                self.assertFalse(shared.pending("o/r", [release], root))
+            self.assertEqual(confirmed.call_args.args[1:3], (plan, release))
 
     def test_stale_plan_can_be_reproposed_only_before_its_tag_moves(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -191,10 +204,11 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("- Keep controls readable", next_build)
         self.assertTrue(next_build.endswith("## 1.2.1\n\nOlder release.\n"))
 
-    def test_stable_patch_adds_notes_and_retains_previous_releases(self):
+    def test_default_prerelease_patch_adds_notes_and_retains_previous_releases(self):
         before = "# Changelog\n\n## 1.2.1\n\nOld notes.\n"
         result = proposer.changelog(before, planned(), ["feat(#12): add a display", "chore(#47): automate releases"])
-        self.assertIn("## 1.2.2\n\n### Changes in this build\n\n- Add a display", result)
+        self.assertIn("## 1.2.2\n\nTesting prerelease.", result)
+        self.assertIn("### Changes in this build\n\n- Add a display", result)
         self.assertNotIn("automate releases", result)
         self.assertTrue(result.endswith("## 1.2.1\n\nOld notes.\n"))
 
@@ -208,7 +222,7 @@ class ReleaseNotesTests(unittest.TestCase):
         result = proposer.changelog("# Changelog\n\n## 1.2.1\n\nOld.\n", plan, [])
         self.assertIn("## 1.4.0\n\nTesting prerelease.", result)
         self.assertNotIn("same version", result)
-        self.assertIn("première prérelease **1.4.0**", proposer.body(plan))
+        self.assertIn("nouvelle prérelease **1.4.0**", proposer.body(plan))
 
     def test_first_prerelease_keeps_notes_already_on_main(self):
         plan = dict(planned(), version="1.4.0", prerelease=True)
@@ -288,6 +302,7 @@ class GitReleasePRTests(unittest.TestCase):
         self.git(["git", "push", "origin", "main"])
         plan = self.prepare()
         self.assertEqual(plan["version"], "1.2.2")
+        self.assertIs(plan["prerelease"], True)
         proposer.sync("owner/repo", plan, self.request, self.git)
         remote = self.git(["git", "ls-remote", "origin", "refs/heads/release/next"])
         proposer.sync("owner/repo", plan, self.request, self.git)
@@ -328,7 +343,7 @@ class GitReleasePRTests(unittest.TestCase):
         self.assertIn("1.2.2", self.prs[0]["title"])
         proposer.sync("owner/repo", plan, self.request, self.git)
         self.assertIn("1.4.0", self.prs[0]["title"])
-        self.assertIn("première prérelease **1.4.0**", self.prs[0]["body"])
+        self.assertIn("nouvelle prérelease **1.4.0**", self.prs[0]["body"])
         self.assertEqual(branch, self.git(["git", "ls-remote", "origin", "refs/heads/release/next"]))
 
     def test_a_newer_main_prevents_pushing_a_stale_proposal(self):

@@ -159,10 +159,12 @@ indiquer cette limite sans prétendre avoir validé les logs ou le rendu.
 
 - Les PR ordinaires ne changent pas de version. Sur `main`, le workflow
   maintient une seule PR `release/next` avec `.github/release-plan.json` et
-  `CHANGELOG.md`. Sa fusion manuelle déclenche construction et publication.
-- Une prérelease active conserve son numéro et son statut ; sinon la dernière
-  stable reçoit un incrément patch, même pour une fonctionnalité. Ne jamais
-  remplacer une stable. Relire `RELEASING.md` pour les reprises et la promotion.
+  `CHANGELOG.md`. Sa fusion manuelle déclenche la publication d'une prérelease.
+- Une prérelease active conserve son numéro. En son absence, la nouvelle
+  prérelease reprend le numéro de la dernière stable avec un incrément patch,
+  même pour une fonctionnalité.
+- La promotion en stable et le marquage `Latest` sont manuels. Les releases
+  stables et leurs tags sont protégés. Voir `RELEASING.md` pour les reprises.
 - `tools/release.py` est un secours manuel exceptionnel, avec un autre calcul
   de version ; ne pas l'utiliser en parallèle de l'automatisation.
   La release est gérée par GitHub Actions ; aucun skill local n'est nécessaire.
