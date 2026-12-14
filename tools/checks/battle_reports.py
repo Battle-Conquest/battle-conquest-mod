@@ -81,6 +81,7 @@ def check_event_submodes():
     from battle_conquest.report_wire import wire
 
     class EventBonus(Bonus):
+        GRINCH = 106
         SYNTHETIC_EVENT = 8001
         SYNTHETIC_ALIAS = 8001
         SYNTHETIC_SECOND = 8002
@@ -92,6 +93,15 @@ def check_event_submodes():
     tmp = tempfile.mkdtemp()
     try:
         sys.modules['constants'] = constants_module
+        winter_raid = results(common={'bonusType': EventBonus.GRINCH, 'winnerTeam': 3})
+        report = report_of(winter_raid, constants=EventBonus)
+        check('Winter Raid is reported as an Other submode with a three-team result',
+              report['mode'] == 'other' and report.get('event_submode') == 'winter_raid'
+              and report['outcome'] == 'loss')
+        check('Winter Raid is advertised only when the game exposes GRINCH',
+              'winter_raid' in capabilities()['event_submodes']
+              and not modes.supported_event_submodes(Bonus))
+
         modes._EVENT_BONUS_TYPES = {
             'fixture_event': ('SYNTHETIC_EVENT', 'SYNTHETIC_ALIAS', 'MISSING_NAME', 'REGULAR'),
             'fixture_second': ('SYNTHETIC_SECOND',),
