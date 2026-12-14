@@ -1,8 +1,8 @@
 {
   "version": "1.3.3",
-  "prerelease": false,
-  "source": "6e6e6386fcd4bae5a93222e2ec17c8160b76fbda",
-  "base_tag": "v1.3.2",
-  "release_id": 475353998,
-  "base_ref": "b8e4930ced1a4175bc4ec36f986e3d912471d364"
+  "prerelease": true,
+  "source": "db44faebad49fb362a9b28adc52c180a8bb8b7d4",
+  "base_tag": "v1.3.3",
+  "release_id": 481729898,
+  "base_ref": "2f5e683c167ad7c89c4ed579b517cd765f3a2f77"
 }

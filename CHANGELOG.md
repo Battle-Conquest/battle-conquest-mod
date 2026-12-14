@@ -6,6 +6,12 @@
 
 - Classify Winter Raid battles
 
+### Changes in this build
+
+- Publier uniquement des préreleases via GitHub Actions
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.2
 
 ### Changes in this build
