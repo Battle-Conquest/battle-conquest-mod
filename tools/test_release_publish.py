@@ -124,7 +124,8 @@ class ReleasePublicationTests(unittest.TestCase):
 
     def test_default_patch_is_published_as_prerelease_without_marking_latest(self):
         hub = GitHub()
-        self.publish(hub)
+        plan = dict(planned(), automatic_version=True)
+        self.publish_plan(hub, plan)
         self.assertEqual(hub.refs, {"v1.2.1": BASE, "v1.2.2": COMMIT})
         target = hub.items[-1]
         self.assertTrue(target["prerelease"])
@@ -133,6 +134,7 @@ class ReleasePublicationTests(unittest.TestCase):
         for payload in (hub.writes[0][1], hub.writes[-1][1]):
             self.assertTrue(payload["prerelease"])
             self.assertEqual(payload["make_latest"], "false")
+        self.assertTrue(shared.completed(plan, hub.records["v1.2.2"], target))
 
     def test_legacy_stable_plan_is_rejected_before_github_calls(self):
         hub = GitHub()

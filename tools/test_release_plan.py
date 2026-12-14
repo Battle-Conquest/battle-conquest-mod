@@ -46,7 +46,12 @@ class ReleaseDecisionTests(unittest.TestCase):
             shared.choose([stable, released("v1.3.2", testing=True)], "1.4.0")
 
     def test_open_pr_persists_a_new_prerelease_request_at_its_reviewed_head(self):
-        for plan, expected in ((planned(), None), (dict(planned(), version="1.4.0"), "1.4.0")):
+        cases = ((dict(planned(), automatic_version=True), None),
+                 (planned(), "1.2.2"),
+                 (dict(planned(), version="1.4.0"), "1.4.0"),
+                 (planned(True), None),
+                 (dict(planned(), prerelease=False), None))
+        for plan, expected in cases:
             with self.subTest(plan=plan), patch.object(proposer, "open_pr", return_value={"head": {"sha": SOURCE}}):
                 encoded = base64.b64encode(json.dumps(plan).encode()).decode()
                 request = Mock(return_value={"content": encoded})
@@ -68,8 +73,11 @@ class ReleaseDecisionTests(unittest.TestCase):
         shared.validate(planned())
         shared.validate(planned(True))
         shared.validate(dict(planned(), prerelease=False))
+        shared.validate(dict(planned(), automatic_version=True))
         for changes in ({"version": "1.2.0"}, {"prerelease": "false"}, {"source": "main"},
-                        {"base_ref": "v1.2.1\n"}, {"release_id": True}, {"unexpected": True}):
+                        {"base_ref": "v1.2.1\n"}, {"release_id": True}, {"unexpected": True},
+                        {"automatic_version": 1}, {"automatic_version": True, "prerelease": False},
+                        {"automatic_version": True, "version": "1.4.0"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 shared.validate(dict(planned(), **changes))
 
@@ -118,7 +126,7 @@ class ReleaseDecisionTests(unittest.TestCase):
         git.assert_not_called()
         proposal.assert_called_once_with([released()], prerelease_version="1.4.0")
 
-    def test_completed_legacy_stable_plan_allows_another_proposal(self):
+    def test_legacy_stable_plan_checks_receipt_and_guides_replacement_when_incomplete(self):
         plan = dict(planned(), prerelease=False)
         release = released("v1.2.2")
         with tempfile.TemporaryDirectory() as directory:
@@ -128,6 +136,9 @@ class ReleaseDecisionTests(unittest.TestCase):
             with patch.object(shared, "confirmed", return_value=True) as confirmed:
                 self.assertFalse(shared.pending("o/r", [release], root))
             self.assertEqual(confirmed.call_args.args[1:3], (plan, release))
+            with patch("builtins.print") as print_message:
+                self.assertTrue(shared.pending("o/r", [], root))
+            self.assertIn("replace_pending=true", print_message.call_args.args[0])
 
     def test_stale_plan_can_be_reproposed_only_before_its_tag_moves(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -151,19 +162,23 @@ class ReleaseDecisionTests(unittest.TestCase):
                             proposer.main()
                         proposal.assert_not_called()
 
-    def test_replace_pending_refuses_a_new_prerelease_whose_draft_exists(self):
-        draft = released("v1.4.0", testing=True, draft=True)
+    def test_replace_pending_guides_recovery_when_a_draft_already_exists(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github").mkdir()
-            (root / shared.PLAN).write_text(json.dumps(dict(planned(), version="1.4.0", prerelease=True)))
             with patch.object(proposer, "REPO", root), \
-                    patch.object(proposer, "releases", return_value=[released(), draft]), \
+                    patch.object(proposer, "releases") as releases, \
                     patch.object(proposer, "pending", return_value=True), \
                     patch.object(proposer, "run", return_value=BASE), \
                     patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
-                with self.assertRaisesRegex(ValueError, "already created"):
-                    proposer.main()
+                for testing, recovery in ((True, "resume that plan"),
+                                          (False, "resolve the legacy stable release or tag manually")):
+                    with self.subTest(prerelease=testing):
+                        plan = dict(planned(), prerelease=testing)
+                        (root / shared.PLAN).write_text(json.dumps(plan))
+                        releases.return_value = [released(), released("v1.2.2", testing=testing, draft=True)]
+                        with self.assertRaisesRegex(ValueError, recovery):
+                            proposer.main()
 
     def test_replacing_a_stale_merged_prerelease_keeps_the_requested_version(self):
         published = [released()]
@@ -303,6 +318,7 @@ class GitReleasePRTests(unittest.TestCase):
         plan = self.prepare()
         self.assertEqual(plan["version"], "1.2.2")
         self.assertIs(plan["prerelease"], True)
+        self.assertIs(plan["automatic_version"], True)
         proposer.sync("owner/repo", plan, self.request, self.git)
         remote = self.git(["git", "ls-remote", "origin", "refs/heads/release/next"])
         proposer.sync("owner/repo", plan, self.request, self.git)
@@ -359,6 +375,11 @@ class GitReleasePRTests(unittest.TestCase):
         self.commit("fix(#1): fix")
         with self.assertRaisesRegex(ValueError, "already exists"):
             proposer.proposal([released(), released("v1.2.2", draft=True)], self.git)
+
+    def test_explicit_patch_request_is_preserved_when_it_matches_the_default(self):
+        self.commit("fix(#1): mod change")
+        plan = proposer.proposal([released()], self.git, prerelease_version="1.2.2")
+        self.assertEqual(shared.requested_version(plan), "1.2.2")
 
     def test_manual_tag_on_squashed_notes_branch_can_be_refreshed(self):
         base = self.git(["git", "rev-parse", "HEAD"])

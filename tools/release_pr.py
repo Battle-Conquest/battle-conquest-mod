@@ -40,6 +40,8 @@ def proposal(published, git=run, prerelease_version=None):
     plan = dict(version=version, prerelease=True, source=source,
                 base_tag=baseline["tag_name"], release_id=baseline["id"],
                 base_ref=git(["git", "rev-parse", "refs/tags/" + baseline["tag_name"]]))
+    if not prerelease_version and not refreshes_prerelease(plan):
+        plan["automatic_version"] = True
     validate(plan)
     return plan
 
@@ -155,13 +157,15 @@ def main():
                 raise ValueError("finish or replace the pending release plan before proposing a prerelease")
             return
         old = json.loads((REPO / PLAN).read_text())
+        recovery = ("resume that plan instead" if old["prerelease"] else
+                    "resolve the legacy stable release or tag manually before replacing the plan")
         if run(["git", "rev-parse", "refs/tags/" + old["base_tag"]]) != old["base_ref"]:
-            raise ValueError("publication already moved the tag; resume that plan instead")
+            raise ValueError("the baseline tag already moved; " + recovery)
         if not refreshes_prerelease(old):
             target_tag = "v" + old["version"]
             if any(item["tag_name"] == target_tag for item in published) or run(
                     ["git", "for-each-ref", "--format=%(refname)", "refs/tags/" + target_tag]):
-                raise ValueError("publication already created the target release or tag; resume that plan instead")
+                raise ValueError("publication already created the target release or tag; " + recovery)
         pending_version = requested_version(old)
     version = args.prerelease or requested_prerelease(repo) or pending_version
     plan = proposal(published, prerelease_version=version)

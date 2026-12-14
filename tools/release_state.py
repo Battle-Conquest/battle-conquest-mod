@@ -87,9 +87,8 @@ def refreshes_prerelease(plan):
 
 
 def requested_version(plan):
-    # Recalculate a default patch when the stable baseline changes during review.
-    version = number("v" + plan["version"])
-    if plan["prerelease"] and not refreshes_prerelease(plan) and version != next_patch(plan["base_tag"]):
+    # Before automatic patch selection, every plan starting a prerelease was explicit.
+    if plan["prerelease"] and not refreshes_prerelease(plan) and not plan.get("automatic_version"):
         return plan["version"]
     return None
 
@@ -137,7 +136,7 @@ def confirmed(repo, plan, release, request=api, read_receipt=receipt):
 
 
 def validate(plan):
-    if set(plan) != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
+    if set(plan) - {"automatic_version"} != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
         raise ValueError("invalid release plan fields")
     version = number("v" + plan["version"])
     base = number(plan["base_tag"])
@@ -151,6 +150,9 @@ def validate(plan):
             raise ValueError("a prerelease must match or exceed its baseline version")
     elif version != next_patch(plan["base_tag"]):
         raise ValueError("a stable release must increment the patch")
+    if "automatic_version" in plan and (plan["automatic_version"] is not True or
+                                        not plan["prerelease"] or version != next_patch(plan["base_tag"])):
+        raise ValueError("an automatic version must be the next prerelease patch")
 
 
 def notes(changelog, version):
@@ -169,5 +171,9 @@ def pending(repo, published, root=REPO, request=api):
     found = [item for item in published if item["tag_name"] == "v" + plan["version"]]
     if len(found) == 1 and not found[0]["draft"] and confirmed(repo, plan, found[0], request, receipt):
         return False
-    print("The merged release plan is not complete; rerun Mod release for its merge commit.")
+    if plan["prerelease"]:
+        print("The merged release plan is not complete; rerun Mod release for its merge commit.")
+    else:
+        print("The legacy stable plan cannot be resumed by Mod release. Run Mod release proposal "
+              "with replace_pending=true after resolving any existing draft or tag.")
     return True

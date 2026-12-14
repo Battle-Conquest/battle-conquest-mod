@@ -17,7 +17,7 @@ explicite, pas la voie normale.
 - Sans prérelease active, GitHub Actions propose une nouvelle prérelease avec
   un incrément **patch** sur la version stable la plus élevée, même si les
   changements comprennent des fonctionnalités.
-- Pour choisir un autre numéro, renseigner `prerelease_version` en lançant
+- Pour choisir le numéro, renseigner `prerelease_version` en lançant
   manuellement **Mod release proposal** sur `main`. Choisir un numéro supérieur
   à la dernière stable. La PR `release/next` conserve ce choix à chaque
   actualisation.
@@ -183,8 +183,9 @@ qu'elle n'a pas déplacé le tag d'une prérelease. Si les envois ont déjà
 commencé, reprendre le plan de prérelease d'origine. Pour un ancien plan
 stable déjà commencé, résoudre manuellement le brouillon ou le tag créé avant
 de préparer une prérelease.
-La reprise d'un plan obsolète conserve un numéro choisi via
-`prerelease_version` lorsqu'il diffère du patch proposé automatiquement.
+La reprise d'un plan obsolète conserve le numéro choisi via
+`prerelease_version`. Un numéro patch choisi automatiquement est recalculé
+si la version stable de départ a changé.
 Pendant qu'un plan est en attente de publication, une nouvelle demande explicite
 de prérelease doit être relancée après résolution du plan en cours.
 
