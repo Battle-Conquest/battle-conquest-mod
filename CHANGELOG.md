@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.3
+
+### Changes in this build
+
+- Classify Winter Raid battles
+
 ## 1.3.2
 
 ### Changes in this build
