@@ -23,7 +23,9 @@ _BONUS_TYPES = {
 
 # Stable API slug -> verified symbolic ARENA_BONUS_TYPE names.
 # Add a rule only after observing the event on an actual client.
-_EVENT_BONUS_TYPES = {}
+_EVENT_BONUS_TYPES = {
+    'winter_raid': ('GRINCH',),
+}
 
 assert set(_BONUS_TYPES) | set(['other']) == set(MODES)
 
