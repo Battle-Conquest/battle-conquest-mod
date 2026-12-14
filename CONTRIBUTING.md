@@ -116,13 +116,14 @@ python3 tools/bundle_check.py dist/battle-conquest-mod_x.y.z.zip dist/eu.battle-
 
 - Feature and fix PRs do **not** bump the version. Changes on `main` maintain
   one `release/next` PR containing a release plan and changelog. Merging it
-  manually builds, tests and publishes the approved version.
+  manually builds, tests and publishes the approved prerelease.
 - An active prerelease is refreshed in place, retaining its version, release
-  identity and testing status. Without one, the latest stable version gets a
-  patch increment. Stable releases are never replaced. Multiple active
-  prereleases block automation until a maintainer selects one.
-- Review notes and perform the relevant in-game acceptance before merging a
-  stable release. A prerelease stays in testing until manually promoted.
+  identity and testing status. Without one, the next prerelease increments
+  the patch of the latest stable version by default. Stable releases are never
+  replaced. Multiple active prereleases block automation until a maintainer
+  selects one.
+- Review notes and perform the relevant in-game acceptance before manually
+  promoting the prerelease to stable and marking it `Latest`.
   Same-version refreshes need a new download; version-based update warnings
   cannot distinguish them.
 - WoT folder changes alone do not create releases. Players move the mod and

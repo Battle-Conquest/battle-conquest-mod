@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: 'Merge commit of the release PR to resume (40-character SHA)'
+        description: 'Merge commit of the prerelease PR to resume (40-character SHA)'
         required: true
 
 permissions:
@@ -36,6 +36,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Require a prerelease plan
+        run: |
+          # A manual retry can check out release tooling from an older commit.
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+
+          plan = json.loads(Path(".github/release-plan.json").read_text())
+          if plan["prerelease"] is not True:
+              raise SystemExit("Automatic publication requires a prerelease plan.")
+          PY
+
       - name: Prepare the client's isolated Python 2.7 interpreter
         run: |
           docker pull python:2.7.18-slim
@@ -55,7 +67,7 @@ jobs:
           python3 -B -m unittest discover -s tools -p 'test_*.py'
           "$PYTHON27" tools/selftest.py
 
-      - name: Build, check and publish the approved plan
+      - name: Build, check and publish the approved prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

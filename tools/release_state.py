@@ -54,6 +54,11 @@ def number(tag):
     return tuple(int(part) for part in match.groups())
 
 
+def next_patch(tag):
+    major, minor, patch = number(tag)
+    return major, minor, patch + 1
+
+
 def choose(published, prerelease_version=None):
     visible = [item for item in published if not item["draft"]]
     for item in visible:
@@ -67,23 +72,25 @@ def choose(published, prerelease_version=None):
     if testing:
         if prerelease_version and "v" + prerelease_version != testing[0]["tag_name"]:
             raise ValueError("finish the active prerelease before starting a different version")
-        return testing[0], testing[0]["tag_name"][1:], True
+        return testing[0], testing[0]["tag_name"][1:]
     if latest is None:
         raise ValueError("no published release to use as a baseline")
-    major, minor, patch = number(latest["tag_name"])
     if prerelease_version:
-        if number("v" + prerelease_version) <= (major, minor, patch):
+        if number("v" + prerelease_version) <= number(latest["tag_name"]):
             raise ValueError("a new prerelease must be newer than the latest stable")
-        return latest, prerelease_version, True
-    return latest, "%d.%d.%d" % (major, minor, patch + 1), False
+        return latest, prerelease_version
+    return latest, "%d.%d.%d" % next_patch(latest["tag_name"])
 
 
 def refreshes_prerelease(plan):
     return plan["prerelease"] and plan["base_tag"] == "v" + plan["version"]
 
 
-def starts_prerelease(plan):
-    return plan["prerelease"] and not refreshes_prerelease(plan)
+def requested_version(plan):
+    # Before automatic patch selection, every plan starting a prerelease was explicit.
+    if plan["prerelease"] and not refreshes_prerelease(plan) and not plan.get("automatic_version"):
+        return plan["version"]
+    return None
 
 
 def digest(plan):
@@ -129,7 +136,7 @@ def confirmed(repo, plan, release, request=api, read_receipt=receipt):
 
 
 def validate(plan):
-    if set(plan) != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
+    if set(plan) - {"automatic_version"} != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
         raise ValueError("invalid release plan fields")
     version = number("v" + plan["version"])
     base = number(plan["base_tag"])
@@ -137,11 +144,15 @@ def validate(plan):
         raise ValueError("invalid release plan state")
     if not SHA.fullmatch(plan["source"]) or not SHA.fullmatch(plan["base_ref"]):
         raise ValueError("invalid release plan commit")
+    # Older merged plans still need to be read to verify publication receipts.
     if plan["prerelease"]:
         if version < base:
             raise ValueError("a prerelease must match or exceed its baseline version")
-    elif version != base[:2] + (base[2] + 1,):
+    elif version != next_patch(plan["base_tag"]):
         raise ValueError("a stable release must increment the patch")
+    if "automatic_version" in plan and (plan["automatic_version"] is not True or
+                                        not plan["prerelease"] or version != next_patch(plan["base_tag"])):
+        raise ValueError("an automatic version must be the next prerelease patch")
 
 
 def notes(changelog, version):
@@ -160,5 +171,9 @@ def pending(repo, published, root=REPO, request=api):
     found = [item for item in published if item["tag_name"] == "v" + plan["version"]]
     if len(found) == 1 and not found[0]["draft"] and confirmed(repo, plan, found[0], request, receipt):
         return False
-    print("The merged release plan is not complete; rerun Mod release for its merge commit.")
+    if plan["prerelease"]:
+        print("The merged release plan is not complete; rerun Mod release for its merge commit.")
+    else:
+        print("The legacy stable plan cannot be resumed by Mod release. Run Mod release proposal "
+              "with replace_pending=true after resolving any existing draft or tag.")
     return True

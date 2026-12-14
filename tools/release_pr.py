@@ -7,7 +7,7 @@ import os
 from build_release import GAME_VERSION
 from release import SUBJECT, TOLD
 from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, notes,
-                           pending, refreshes_prerelease, releases, run, starts_prerelease, validate)
+                           pending, refreshes_prerelease, releases, requested_version, run, validate)
 
 
 START = "<!-- mod-release:start -->"
@@ -15,7 +15,7 @@ END = "<!-- mod-release:end -->"
 
 
 def proposal(published, git=run, prerelease_version=None):
-    baseline, version, prerelease = choose(published, prerelease_version)
+    baseline, version = choose(published, prerelease_version)
     source = git(["git", "rev-parse", "HEAD"])
     base = git(["git", "rev-parse", baseline["tag_name"] + "^{commit}"])
     common = git(["git", "merge-base", base, source])
@@ -37,9 +37,11 @@ def proposal(published, git=run, prerelease_version=None):
         return None
     if baseline["tag_name"] != "v" + version and any(item["tag_name"] == "v" + version for item in published):
         raise ValueError("the next version already exists; finish or remove its draft first")
-    plan = dict(version=version, prerelease=prerelease, source=source,
+    plan = dict(version=version, prerelease=True, source=source,
                 base_tag=baseline["tag_name"], release_id=baseline["id"],
                 base_ref=git(["git", "rev-parse", "refs/tags/" + baseline["tag_name"]]))
+    if not prerelease_version and not refreshes_prerelease(plan):
+        plan["automatic_version"] = True
     validate(plan)
     return plan
 
@@ -53,30 +55,25 @@ def changelog(text, plan, subjects):
     if not entries:
         entries = ["- Maintenance updates to the mod and its release tooling."]
     addition = "### Changes in this build\n\n" + "\n".join(dict.fromkeys(entries))
-    if plan["prerelease"]:
-        try:
-            section = notes(text, plan["version"])
-        except ValueError:
-            section = "## %s\n\nTesting prerelease. In-game acceptance remains pending." % plan["version"]
-            text = "# Changelog\n\n" + section + "\n\n" + text.removeprefix("# Changelog").lstrip()
-        # Existing installation instructions, observations and manual acceptance
-        # notes remain part of the testing release, even after several refreshes.
-        updated = section + "\n\n" + addition
-        if refreshes_prerelease(plan):
-            updated += ("\n\nThis refresh keeps the same version and prerelease status. "
-                        "Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.")
-        return text.replace(section, updated, 1)
-    section = "## %s\n\n%s" % (plan["version"], addition)
-    return "# Changelog\n\n" + section + "\n\n" + text.removeprefix("# Changelog").lstrip()
+    try:
+        section = notes(text, plan["version"])
+    except ValueError:
+        section = "## %s\n\nTesting prerelease. In-game acceptance remains pending." % plan["version"]
+        text = "# Changelog\n\n" + section + "\n\n" + text.removeprefix("# Changelog").lstrip()
+    # Existing installation instructions, observations and manual acceptance
+    # notes remain part of the testing release, even after several refreshes.
+    updated = section + "\n\n" + addition
+    if refreshes_prerelease(plan):
+        updated += ("\n\nThis refresh keeps the same version and prerelease status. "
+                    "Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.")
+    return text.replace(section, updated, 1)
 
 
 def body(plan, previous=""):
     if refreshes_prerelease(plan):
         action = "Actualise la prérelease **%s**, avec le même numéro et le même statut."
-    elif plan["prerelease"]:
-        action = "Publie une première prérelease **%s**."
     else:
-        action = "Publie une nouvelle release stable **%s** (incrément patch)."
+        action = "Publie une nouvelle prérelease **%s**."
     report = (START + "\n" + action % plan["version"] +
               "\n\nLa fusion **manuelle** construit et vérifie le paquet avant publication. "
               "Les notes viennent de `CHANGELOG.md` ; les relire dans cette PR. "
@@ -105,8 +102,7 @@ def requested_prerelease(repo, request=api):
         file = request(["repos/%s/contents/%s?ref=%s" % (repo, PLAN, pr["head"]["sha"])])
         plan = json.loads(base64.b64decode(file["content"]))
         validate(plan)
-        if starts_prerelease(plan):
-            return plan["version"]
+        return requested_version(plan)
     return None
 
 
@@ -117,7 +113,7 @@ def sync(repo, plan, request=api, git=run):
     pr = open_pr(repo, request)
     # Validate the managed body before pushing and reconcile it separately from
     # the Git branch, since the API update can fail after a successful push.
-    payload = dict(title="chore(#47): préparer la release %s" % plan["version"],
+    payload = dict(title="chore(#47): préparer la prérelease %s" % plan["version"],
                    body=body(plan, pr["body"] if pr else ""))
     remote = git(["git", "ls-remote", "origin", "refs/heads/" + BRANCH])
     remote_sha = remote.split()[0] if remote else ""
@@ -161,15 +157,16 @@ def main():
                 raise ValueError("finish or replace the pending release plan before proposing a prerelease")
             return
         old = json.loads((REPO / PLAN).read_text())
+        recovery = ("resume that plan instead" if old["prerelease"] else
+                    "resolve the legacy stable release or tag manually before replacing the plan")
         if run(["git", "rev-parse", "refs/tags/" + old["base_tag"]]) != old["base_ref"]:
-            raise ValueError("publication already moved the tag; resume that plan instead")
+            raise ValueError("the baseline tag already moved; " + recovery)
         if not refreshes_prerelease(old):
             target_tag = "v" + old["version"]
             if any(item["tag_name"] == target_tag for item in published) or run(
                     ["git", "for-each-ref", "--format=%(refname)", "refs/tags/" + target_tag]):
-                raise ValueError("publication already created the target release or tag; resume that plan instead")
-        if starts_prerelease(old):
-            pending_version = old["version"]
+                raise ValueError("publication already created the target release or tag; " + recovery)
+        pending_version = requested_version(old)
     version = args.prerelease or requested_prerelease(repo) or pending_version
     plan = proposal(published, prerelease_version=version)
     if plan is None:

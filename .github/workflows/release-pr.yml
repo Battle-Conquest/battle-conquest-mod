@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       prerelease_version:
-        description: 'Version for a new prerelease (X.Y.Z)'
+        description: 'Override the version of a new prerelease (X.Y.Z)'
         type: string
       replace_pending:
         description: 'Replace a stale merged plan which has not started publishing'

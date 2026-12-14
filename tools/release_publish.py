@@ -21,6 +21,8 @@ def existing_tag(repo, tag, commit, request):
 
 
 def state(repo, plan, commit, request=api, read_receipt=receipt):
+    if plan["prerelease"] is not True:
+        raise ValueError("automatic publication requires a prerelease plan")
     published = releases(repo, request)
     matches = [item for item in published if item["tag_name"] == "v" + plan["version"]]
     if len(matches) > 1:
@@ -28,7 +30,8 @@ def state(repo, plan, commit, request=api, read_receipt=receipt):
     target = matches[0] if matches else None
     if target and not target["draft"] and confirmed(repo, plan, target, request, read_receipt):
         return target, True
-    baseline, _, testing = choose(published)
+    baseline, _ = choose(published)
+    testing = baseline["prerelease"]
     refresh = refreshes_prerelease(plan)
     if baseline["id"] != plan["release_id"] or baseline["tag_name"] != plan["base_tag"] or testing != refresh:
         raise ValueError("the release state changed after review; prepare a fresh PR")
@@ -84,11 +87,10 @@ def publish(repo, plan, commit, text, files, request=api, command=run, read_rece
     if target is None:
         target = request(["--method", "POST", "repos/%s/releases" % repo, "--input", "-"],
                          dict(tag_name=tag, target_commitish=commit, name=plan["version"],
-                              body=body, draft=True, prerelease=plan["prerelease"]))
+                              body=body, draft=True, prerelease=True, make_latest="false"))
     refresh = refreshes_prerelease(plan)
     if refresh:
-        # Stable tags are never moved. The user explicitly asked testing builds
-        # to keep their version, so only this prerelease's ref can be refreshed.
+        # A testing build keeps its version and moves the active prerelease tag.
         request(["--method", "PATCH", "repos/%s/git/refs/tags/%s" % (repo, tag), "--input", "-"],
                 {"sha": commit, "force": True})
     else:
@@ -101,15 +103,14 @@ def publish(repo, plan, commit, text, files, request=api, command=run, read_rece
              "--repo", repo, "--clobber"])
     endpoint = ["--method", "PATCH", "repos/%s/releases/%s" % (repo, target["id"]), "--input", "-"]
     if refresh:
-        request(endpoint, dict(name=plan["version"], body=body, target_commitish=commit, prerelease=True))
+        request(endpoint, dict(name=plan["version"], body=body, target_commitish=commit))
     record = files[0].parent / RECEIPT
     record.write_text(json.dumps(receipt_data, indent=2) + '\n')
     command(["gh", "release", "upload", tag, str(record), "--repo", repo, "--clobber"])
     if not refresh:
         # A draft edit between uploads can make GitHub's tag lookup miss the draft.
         request(endpoint, dict(name=plan["version"], body=body, target_commitish=commit,
-                               draft=False, prerelease=plan["prerelease"],
-                               make_latest="false" if plan["prerelease"] else "true"))
+                               draft=False, prerelease=True, make_latest="false"))
     print("Published https://github.com/%s/releases/tag/%s" % (repo, tag))
 
 
