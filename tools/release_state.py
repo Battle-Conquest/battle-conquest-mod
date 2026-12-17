@@ -59,6 +59,12 @@ def next_patch(tag):
     return major, minor, patch + 1
 
 
+def game_number(version):
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", version):
+        raise ValueError("expected a four-part WoT folder version")
+    return tuple(int(part) for part in version.split("."))
+
+
 def choose(published, prerelease_version=None):
     visible = [item for item in published if not item["draft"]]
     for item in visible:
@@ -136,8 +142,11 @@ def confirmed(repo, plan, release, request=api, read_receipt=receipt):
 
 
 def validate(plan):
-    if set(plan) - {"automatic_version"} != {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}:
+    required = {"version", "prerelease", "source", "base_tag", "base_ref", "release_id"}
+    if set(plan) - {"automatic_version", "game_version"} != required:
         raise ValueError("invalid release plan fields")
+    if "game_version" in plan:
+        game_number(plan["game_version"])
     version = number("v" + plan["version"])
     base = number(plan["base_tag"])
     if type(plan["prerelease"]) is not bool or type(plan["release_id"]) is not int:

@@ -3,8 +3,14 @@ name: Mod release proposal
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
+      check_wot:
+        description: 'Only propose a build for a newer WoT EU folder than Latest'
+        type: boolean
+        default: false
       prerelease_version:
         description: 'Override the version of a new prerelease (X.Y.Z)'
         type: string
@@ -44,10 +50,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CHECK_WOT: ${{ github.event_name == 'schedule' || inputs.check_wot }}
           PRERELEASE_VERSION: ${{ inputs.prerelease_version }}
           REPLACE_PENDING: ${{ inputs.replace_pending }}
         run: |
           set --
+          if [ "$CHECK_WOT" = 'true' ]; then
+            set -- "$@" --check-wot
+          fi
           if [ -n "$PRERELEASE_VERSION" ]; then
             set -- "$@" "--prerelease=$PRERELEASE_VERSION"
           fi

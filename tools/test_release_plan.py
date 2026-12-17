@@ -55,7 +55,7 @@ class ReleaseDecisionTests(unittest.TestCase):
             with self.subTest(plan=plan), patch.object(proposer, "open_pr", return_value={"head": {"sha": SOURCE}}):
                 encoded = base64.b64encode(json.dumps(plan).encode()).decode()
                 request = Mock(return_value={"content": encoded})
-                self.assertEqual(proposer.requested_prerelease("o/r", request), expected)
+                self.assertEqual(shared.requested_version(proposer.open_plan("o/r", request)), expected)
                 request.assert_called_once_with(["repos/o/r/contents/" + shared.PLAN + "?ref=" + SOURCE])
 
     def test_drafts_and_obsolete_prereleases_do_not_select_testing(self):
@@ -116,7 +116,7 @@ class ReleaseDecisionTests(unittest.TestCase):
     def test_dry_run_does_not_change_files_or_write_to_github(self):
         with patch.object(proposer, "releases", return_value=[released()]), \
                 patch.object(proposer, "pending", return_value=False), \
-                patch.object(proposer, "requested_prerelease", return_value="1.4.0"), \
+                patch.object(proposer, "open_plan", return_value=dict(planned(), version="1.4.0")), \
                 patch.object(proposer, "proposal", return_value=planned()) as proposal, \
                 patch.object(proposer, "sync") as sync, \
                 patch.object(proposer, "run") as git, \
@@ -124,7 +124,7 @@ class ReleaseDecisionTests(unittest.TestCase):
             proposer.main()
         sync.assert_not_called()
         git.assert_not_called()
-        proposal.assert_called_once_with([released()], prerelease_version="1.4.0")
+        proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=GAME_VERSION)
 
     def test_legacy_stable_plan_checks_receipt_and_guides_replacement_when_incomplete(self):
         plan = dict(planned(), prerelease=False)
@@ -150,7 +150,7 @@ class ReleaseDecisionTests(unittest.TestCase):
                         patch.object(proposer, "REPO", root), \
                         patch.object(proposer, "releases", return_value=[released()]), \
                         patch.object(proposer, "pending", return_value=True), \
-                        patch.object(proposer, "requested_prerelease", return_value=None), \
+                        patch.object(proposer, "open_plan", return_value=None), \
                         patch.object(proposer, "run", return_value=reference), \
                         patch.object(proposer, "proposal", return_value=None) as proposal, \
                         patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
@@ -189,12 +189,12 @@ class ReleaseDecisionTests(unittest.TestCase):
             with patch.object(proposer, "REPO", root), \
                     patch.object(proposer, "releases", return_value=published), \
                     patch.object(proposer, "pending", return_value=True), \
-                    patch.object(proposer, "requested_prerelease", return_value=None), \
+                    patch.object(proposer, "open_plan", return_value=None), \
                     patch.object(proposer, "run", side_effect=[BASE, ""]), \
                     patch.object(proposer, "proposal", return_value=None) as proposal, \
                     patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
                 proposer.main()
-            proposal.assert_called_once_with(published, prerelease_version="1.4.0")
+            proposal.assert_called_once_with(published, prerelease_version="1.4.0", game_version=GAME_VERSION)
 
     def test_explicit_prerelease_request_fails_when_a_previous_plan_blocks_it(self):
         with patch.object(proposer, "releases", return_value=[released()]), \

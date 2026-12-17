@@ -39,6 +39,7 @@ from pathlib import Path
 
 from install_dev import PYTHON27_CANDIDATES, RES
 from bundle_check import check_bundle
+from release_state import PLAN, game_number
 
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / 'src' / 'battle_conquest'
@@ -49,8 +50,16 @@ MOD_ID = 'eu.battle-conquest'
 ARCHIVE = 'battle-conquest-mod'
 GAMEFACE = REPO / 'vendor' / 'openwg'
 
-# The client the package is built for: its mods/ folder in the zip.
-GAME_VERSION = '2.4.2.1'
+# Older plans predate the WoT target. Keep their original folder without
+# rewriting the merged plan, whose digest identifies the published build.
+def game_version(root):
+    plan = json.loads((root / PLAN).read_text(encoding='utf-8'))
+    version = plan.get('game_version', '2.4.2.1')
+    game_number(version)
+    return version
+
+
+GAME_VERSION = game_version(REPO)
 NAME = 'Battle-Conquest'
 DESCRIPTION = 'Sends your battles to Battle-Conquest, for the tournaments and quests that score them.'
 

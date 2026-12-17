@@ -146,11 +146,11 @@ Si le packaging, les ressources ou les points d'entrée changent :
 ```bash
 rtk proxy python3 -B tools/build_release.py --version X.Y.Z --python27 /chemin/vers/python2.7
 rtk proxy python2.7 -B tools/release_check.py dist/eu.battle-conquest_X.Y.Z.wotmod
-rtk proxy python3 -B tools/bundle_check.py dist/battle-conquest-mod_X.Y.Z.zip dist/eu.battle-conquest_X.Y.Z.wotmod --game-version 2.4.2.1
+game_version=$(cd tools && rtk proxy python3 -B -c 'from build_release import GAME_VERSION; print(GAME_VERSION)')
+rtk proxy python3 -B tools/bundle_check.py dist/battle-conquest-mod_X.Y.Z.zip dist/eu.battle-conquest_X.Y.Z.wotmod --game-version "$game_version"
 ```
 
-Adapter le dernier argument au `GAME_VERSION` des sources. Pour la carte,
-voir les tests Playwright et leurs prérequis dans `README.md` ; ils restent
+Pour la carte, voir les tests Playwright et leurs prérequis dans `README.md` ; ils restent
 distincts de la recette en jeu. Après un rechargement réel, lire `game.log`
 dans le dossier du jeu, loggers `battle_conquest.*`. Sans client disponible,
 indiquer cette limite sans prétendre avoir validé les logs ou le rendu.
@@ -168,9 +168,10 @@ indiquer cette limite sans prétendre avoir validé les logs ou le rendu.
 - `tools/release.py` est un secours manuel exceptionnel, avec un autre calcul
   de version ; ne pas l'utiliser en parallèle de l'automatisation.
   La release est gérée par GitHub Actions ; aucun skill local n'est nécessaire.
-- Un changement de dossier WoT seul ne déclenche pas de release ; ne pas
-  confondre version du mod et version du client. La soumission à WGMods reste
-  manuelle, avec le ZIP complet testé et sa dépendance OpenWG.
+- Une version WoT EU plus récente que le ZIP `Latest` peut déclencher une
+  proposition de prérelease. Le plan fixe `game_version` indépendamment du
+  numéro du mod. La soumission à WGMods reste manuelle, avec le ZIP complet
+  testé et sa dépendance OpenWG.
 - Python 2.7 dans `src/`, `tester/`, les templates client et `tools/checks/` ;
   Python 3 dans les autres outils, sauf `tools/selftest.py` et `tools/release_check.py`.
 - Garder les fichiers sous environ 400 lignes ; séparer les responsabilités
