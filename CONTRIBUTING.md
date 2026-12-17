@@ -89,7 +89,8 @@ The source is mounted read-only in the test container, with networking disabled.
 ```bash
 python tools/build_release.py --version x.y.z
 python2.7 tools/release_check.py dist/eu.battle-conquest_x.y.z.wotmod
-python3 tools/bundle_check.py dist/battle-conquest-mod_x.y.z.zip dist/eu.battle-conquest_x.y.z.wotmod --game-version 2.4.2.1
+game_version=$(cd tools && python3 -B -c 'from build_release import GAME_VERSION; print(GAME_VERSION)')
+python3 tools/bundle_check.py dist/battle-conquest-mod_x.y.z.zip dist/eu.battle-conquest_x.y.z.wotmod --game-version "$game_version"
 ```
 
 ## Pull requests
@@ -126,8 +127,10 @@ python3 tools/bundle_check.py dist/battle-conquest-mod_x.y.z.zip dist/eu.battle-
   promoting the prerelease to stable and marking it `Latest`.
   Same-version refreshes need a new download; version-based update warnings
   cannot distinguish them.
-- WoT folder changes alone do not create releases. Players move the mod and
-  shared Gameface dependency into their current `mods/<game version>/` folder.
+- Every six hours the proposal workflow compares WoT EU with the installation
+  ZIP marked `Latest`. A newer folder can trigger a proposal on its own. Review
+  the plan's `game_version` and test both the mod and shared Gameface dependency
+  on the corresponding client before promotion.
 - See [RELEASING.md](RELEASING.md) for setup and recovery. The old interactive
   `tools/release.py` remains a manual fallback; do not run it alongside an
   active automated release plan.

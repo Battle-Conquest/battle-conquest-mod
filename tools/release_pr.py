@@ -5,8 +5,9 @@ import json
 import os
 
 from build_release import GAME_VERSION
+from client_watch import newer_target
 from release import SUBJECT, TOLD
-from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, notes,
+from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, game_number, notes,
                            pending, refreshes_prerelease, releases, requested_version, run, validate)
 
 
@@ -14,7 +15,7 @@ START = "<!-- mod-release:start -->"
 END = "<!-- mod-release:end -->"
 
 
-def proposal(published, git=run, prerelease_version=None):
+def proposal(published, git=run, prerelease_version=None, game_version=GAME_VERSION):
     baseline, version = choose(published, prerelease_version)
     source = git(["git", "rev-parse", "HEAD"])
     base = git(["git", "rev-parse", baseline["tag_name"] + "^{commit}"])
@@ -33,11 +34,11 @@ def proposal(published, git=run, prerelease_version=None):
                                    ":(exclude)CHANGELOG.md", ":(exclude)" + PLAN]) for candidate in history)
         if not integrated:
             raise ValueError("merge the published release's source changes into main before refreshing it")
-    if not git(["git", "diff", "--name-only", base, source]):
+    if game_version == GAME_VERSION and not git(["git", "diff", "--name-only", base, source]):
         return None
     if baseline["tag_name"] != "v" + version and any(item["tag_name"] == "v" + version for item in published):
         raise ValueError("the next version already exists; finish or remove its draft first")
-    plan = dict(version=version, prerelease=True, source=source,
+    plan = dict(version=version, prerelease=True, source=source, game_version=game_version,
                 base_tag=baseline["tag_name"], release_id=baseline["id"],
                 base_ref=git(["git", "rev-parse", "refs/tags/" + baseline["tag_name"]]))
     if not prerelease_version and not refreshes_prerelease(plan):
@@ -48,6 +49,9 @@ def proposal(published, git=run, prerelease_version=None):
 
 def changelog(text, plan, subjects):
     entries = []
+    if plan.get("game_version", GAME_VERSION) != GAME_VERSION:
+        entries.append(f"- Package the mod and OpenWG for WoT EU in `mods/{plan['game_version']}/`. "
+                       "In-game compatibility still needs testing.")
     for subject in subjects:
         match = SUBJECT.match(subject.strip())
         if match and match[1] in TOLD:
@@ -77,7 +81,7 @@ def body(plan, previous=""):
     report = (START + "\n" + action % plan["version"] +
               "\n\nLa fusion **manuelle** construit et vérifie le paquet avant publication. "
               "Les notes viennent de `CHANGELOG.md` ; les relire dans cette PR. "
-              f"Le ZIP cible le dossier `mods/{GAME_VERSION}/`.\n" + END)
+              f"Le ZIP cible le dossier `mods/{plan.get('game_version', GAME_VERSION)}/`.\n" + END)
     if not previous:
         return report + ("\n\n- [ ] Relire les changements et les notes de version."
                          "\n- [ ] Valider les contrôles et la recette en jeu utile avant de fusionner.")
@@ -96,13 +100,13 @@ def open_pr(repo, request):
     return prs[0] if prs else None
 
 
-def requested_prerelease(repo, request=api):
+def open_plan(repo, request=api):
     pr = open_pr(repo, request)
     if pr:
         file = request(["repos/%s/contents/%s?ref=%s" % (repo, PLAN, pr["head"]["sha"])])
         plan = json.loads(base64.b64decode(file["content"]))
         validate(plan)
-        return requested_version(plan)
+        return plan
     return None
 
 
@@ -142,6 +146,7 @@ def sync(repo, plan, request=api, git=run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="read state; do not change files or GitHub")
+    parser.add_argument("--check-wot", action="store_true", help="only propose a newer WoT EU folder")
     parser.add_argument("--replace-pending", action="store_true",
                         help="replace a stale merged plan through a new manually reviewed PR")
     parser.add_argument("--prerelease", metavar="X.Y.Z", help="propose a new testing version")
@@ -167,8 +172,18 @@ def main():
                     ["git", "for-each-ref", "--format=%(refname)", "refs/tags/" + target_tag]):
                 raise ValueError("publication already created the target release or tag; " + recovery)
         pending_version = requested_version(old)
-    version = args.prerelease or requested_prerelease(repo) or pending_version
-    plan = proposal(published, prerelease_version=version)
+    previous = open_plan(repo)
+    version = args.prerelease or (requested_version(previous) if previous else None) or pending_version
+    target = GAME_VERSION
+    if previous:
+        target = max(target, previous.get("game_version", target), key=game_number)
+    if args.check_wot:
+        baseline, _ = choose(published, version)
+        target = newer_target(repo, baseline, target)
+        if target is None:
+            print("No newer WoT folder to propose.")
+            return
+    plan = proposal(published, prerelease_version=version, game_version=target)
     if plan is None:
         print("No changes since the published build.")
         return

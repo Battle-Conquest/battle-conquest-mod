@@ -6,7 +6,7 @@ les contrôles puis la publication GitHub d'une prérelease. La promotion en
 stable et le marquage `Latest` sont manuels.
 
 Les sources de cette procédure sont `.github/workflows/release-pr.yml`,
-`.github/workflows/release.yml` et `tools/release_{pr,publish,state}.py`.
+`.github/workflows/release.yml`, `tools/client_watch.py` et `tools/release_{pr,publish,state}.py`.
 GitHub Actions gère la proposition et la publication ; aucun skill local
 n'est nécessaire. L'ancienne procédure avec `tools/release.py` reste un secours
 explicite, pas la voie normale.
@@ -25,9 +25,38 @@ explicite, pas la voie normale.
   préreleases actives, une version ambiguë ou un brouillon manuel occupant le
   numéro prévu bloquent la proposition, sans choisir une autre version.
 
-Le dossier WoT du ZIP reste celui de `GAME_VERSION` dans `tools/build_release.py`.
-Il ne sert pas à déterminer la version du mod. Il n'y a plus de surveillance
-quotidienne ni d'issue demandant une release pour un changement de dossier WoT.
+## Changement de version WoT EU
+
+Toutes les six heures, à la minute 17 (UTC), **Mod release proposal** lance
+`tools/release_pr.py --check-wot`. Il compare le dossier `mods/<version>/`
+du paquet Battle-Conquest dans le ZIP de la stable GitHub **Latest** aux
+versions du [miroir EU](https://raw.githubusercontent.com/izeberg/wot-src/EU/sources/paths.xml)
+et de [WGMods](https://wgmods.net/). Une seule source lisible suffit.
+Si les deux divergent, si aucune ne répond ou si le ZIP est invalide,
+le contrôle échoue sans modifier la PR. Le prochain passage réessaie.
+
+Une version WoT supérieure à celle de Latest suffit à proposer une prérelease,
+même sans nouveau commit. Si le build actif, `main` ou la PR visent déjà
+ce dossier ou un plus récent, la surveillance ne fait rien. La PR unique
+`release/next` conserve le numéro de prérelease selon les règles ci-dessus.
+Les pushes sur `main` conservent aussi la cible proposée, sans interroger les
+sources WoT. La fusion manuelle reste nécessaire pour publier.
+
+Le champ `game_version` du plan fixe `GAME_VERSION` dans `tools/build_release.py`
+pour le ZIP, les métadonnées du mod et le reçu. Les plans antérieurs à ce
+champ conservent la cible de transition `2.4.2.1`. Ne pas modifier le plan déjà
+fusionné pour changer de dossier car son empreinte sert à vérifier la publication.
+
+La première commande lance le contrôle sur GitHub. La seconde le simule en
+lecture seule sur une copie locale de `main` avec ses tags.
+
+```bash
+gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main -f check_wot=true
+python3 -B tools/release_pr.py --check-wot --dry-run
+```
+
+### Déplacement manuel en attendant la validation
+
 Après une mise à jour du jeu, le joueur déplace le `.wotmod` du mod et le dossier
 partagé `net.openwg/` dans le dossier `mods/<version courante>/`, jeu fermé,
 en conservant les chemins relatifs. Il laisse `mods/configs/battle_conquest/`
@@ -205,7 +234,8 @@ python3 -B -m unittest discover -s tools -p 'test_*.py'
 python2.7 -B tools/selftest.py
 python3 tools/build_release.py --version X.Y.Z --python27 /chemin/vers/python2.7
 python2.7 -B tools/release_check.py dist/eu.battle-conquest_X.Y.Z.wotmod
-python3 -B tools/bundle_check.py dist/battle-conquest-mod_X.Y.Z.zip dist/eu.battle-conquest_X.Y.Z.wotmod --game-version 2.4.2.1
+game_version=$(cd tools && python3 -B -c 'from build_release import GAME_VERSION; print(GAME_VERSION)')
+python3 -B tools/bundle_check.py dist/battle-conquest-mod_X.Y.Z.zip dist/eu.battle-conquest_X.Y.Z.wotmod --game-version "$game_version"
 ```
 
 La prévisualisation ne modifie aucun fichier ni GitHub. Le script historique
@@ -229,8 +259,8 @@ au client de recette ; après un changement WoT, refaire la recette du ZIP desti
 
 ```text
 battle-conquest-mod_X.Y.Z.zip
-├── mods/2.4.2.1/eu.battle-conquest_X.Y.Z.wotmod
-├── mods/2.4.2.1/net.openwg/net.openwg.gameface_1.2.2.wotmod
+├── mods/<game_version>/eu.battle-conquest_X.Y.Z.wotmod
+├── mods/<game_version>/net.openwg/net.openwg.gameface_1.2.2.wotmod
 └── LICENSE-openwg-gameface.txt
 ```
 
