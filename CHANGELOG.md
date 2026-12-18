@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.4
+
+Testing prerelease. In-game acceptance remains pending.
+
+### Changes in this build
+
+- Maintenance updates to the mod and its release tooling.
+
 ## 1.3.3
 
 Battle-Conquest for **World of Tanks EU 2.4.2.2**.
