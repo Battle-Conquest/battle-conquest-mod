@@ -2,22 +2,18 @@
 
 ## 1.3.3
 
-### Changes in this build
+Battle-Conquest for **World of Tanks EU 2.4.2.2**.
 
-- Classify Winter Raid battles
+- Recognize Winter Raid battle reports so Battle-Conquest can count them in tournaments and challenges configured for the event.
+- Detect newer World of Tanks EU versions and propose updated installation packages for maintainer review. GitHub Actions publishes testing builds as prereleases, and stable releases are promoted manually.
 
-### Changes in this build
+### Installation
 
-- Publier uniquement des préreleases via GitHub Actions
+1. Close World of Tanks and remove the previous Battle-Conquest package. Keep `mods/configs/battle_conquest/` to preserve your account link and settings.
+2. Extract `battle-conquest-mod_1.3.3.zip` into the game directory. It installs the mod in `mods/2.4.2.2/` and includes OpenWG Gameface 1.2.2 in `mods/2.4.2.2/net.openwg/`. Keep one copy of each package.
+3. Restart the game. The standalone `.wotmod` uses the detailed garage window if OpenWG Gameface is absent.
 
-This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
-
-### Changes in this build
-
-- Package the mod and OpenWG for WoT EU in `mods/2.4.2.2/`. In-game compatibility still needs testing.
-- Propose a prerelease when WoT EU is newer than the Latest package
-
-This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+See the [installation guide](https://github.com/Battle-Conquest/battle-conquest-mod/blob/v1.3.3/README.md#install) for account linking and setup.
 
 ## 1.3.2
 
