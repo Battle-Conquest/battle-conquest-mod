@@ -12,6 +12,13 @@
 
 This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
 
+### Changes in this build
+
+- Package the mod and OpenWG for WoT EU in `mods/2.4.2.2/`. In-game compatibility still needs testing.
+- Propose a prerelease when WoT EU is newer than the Latest package
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.2
 
 ### Changes in this build
