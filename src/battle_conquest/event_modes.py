@@ -4,7 +4,7 @@ import logging
 import re
 
 from battle_conquest import config, modes
-from battle_conquest.battle_owner import account_id
+from battle_conquest.battle_owner import account_id, report_owner
 from battle_conquest.destinations import battles_url, valid_url
 from battle_conquest.report_sender import retry_later
 
@@ -67,8 +67,37 @@ class EventModes(object):
         self._rules = {}
         self._seen = set()
         self._pending = {}
+        self._checking = None
+        self._early = {}
         self._secret = None
         self._version = None
+
+    def checking(self, link):
+        if self._link is None:
+            self._checking = link
+
+    def unavailable(self):
+        self._checking = None
+        self._early = {}
+
+    def defer(self, report, bonus, queue):
+        """Keep the original queued report until the initial mapping lookup completes."""
+        link = self._checking
+        if (link is None or link is not self._destinations.current or report_owner(report) != link.owner
+                or not _positive(bonus) or bonus not in self._pending.get(link, ())):
+            return
+        if not self._early:
+            waiting = self._early
+
+            def expired():
+                if self._early is waiting:
+                    self.unavailable()
+
+            self._session.callback(config.API_TIMEOUT + 1.0, expired)
+        self._early[id(report)] = (report, bonus, queue)
+
+    def waiting(self, report):
+        return id(report) in self._early
 
     def _active(self):
         current = self._destinations.current
@@ -94,12 +123,21 @@ class EventModes(object):
             self.reset()
             return False
         pending = self._pending.pop(current, set())
+        early = self._early if self._checking is current else {}
         if self._link is not current or self._secret != current.secret:
             self.reset()
             self._link = current
             self._secret = current.secret
         self._version = _version()
         self._rules = _resolve(data['rules'], self._version)
+        # A first result can arrive before /me. Persist its classification before delivery.
+        changed = set()
+        for report, bonus, queue in early.values():
+            if bonus in self._rules and self._active() and report_owner(report) == current.owner:
+                report['event_submode'], report['event_rule_id'] = self._rules[bonus]
+                changed.add(queue)
+        for queue in changed:
+            queue.save()
         for bonus in pending:
             self.observe({'bonusType': bonus}, {'region': current.owner[0], 'id': current.owner[1]})
         return before != self.supported()
@@ -161,7 +199,11 @@ class EventModes(object):
             code = getattr(response, 'responseCode', None)
             if code == 401:
                 self._destinations.block(link.owner, secret, 'revoked')
-            elif retry_later(code) and attempt < 3 and link.enabled:
+            elif retry_later(code):
+                if not link.enabled or attempt >= 3:
+                    # A later battle can signal this type again if no request succeeded.
+                    self._seen.discard(bonus)
+                    return
                 delay = 900.0 if code == 429 else (10.0, 60.0, 300.0)[attempt]
                 self._session.callback(delay, lambda: self._send(bonus, body, generation, attempt + 1))
 

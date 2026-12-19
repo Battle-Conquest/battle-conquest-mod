@@ -231,6 +231,8 @@ class SiteLink(object):
         return self._attempt is not None
 
     def install(self):
+        # A result hook can fire before the next frame runs the initial verification.
+        self.events.checking(self._destinations.current)
         self._session.callback(0.0, self.verify)
         self._session.repeat(_VERIFY_SECONDS, self._refresh)
         self._session.on_close(self.events.reset)
@@ -306,6 +308,8 @@ class SiteLink(object):
             return
         secret, identity = destination.secret, destination.owner
         ticket = self._verification = object()
+        if legacy is None:
+            self.events.checking(destination)
 
         def answered(response):
             latest = self._verification is ticket
@@ -330,6 +334,8 @@ class SiteLink(object):
                 return
             me, owner = read_me(response), me_owner(response)
             if me is None or owner is None:
+                if latest:
+                    self.events.unavailable()
                 return
             if identity is not None and owner != identity:
                 self._destinations.block(identity, secret, 'account_mismatch')

@@ -353,6 +353,8 @@ class BattleReports(object):
             return False
         if not self._queue.add(report):
             return False
+        if self._events is not None and report['mode'] == 'other' and 'event_submode' not in report:
+            self._events.defer(report, results['common'].get('bonusType'), self._queue)
         for callback in list(self._listeners):
             try:
                 callback(report)

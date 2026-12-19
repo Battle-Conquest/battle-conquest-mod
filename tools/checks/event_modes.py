@@ -33,6 +33,7 @@ def check_dynamic_events():
     try:
         sys.modules.update(constants=constants, helpers=helpers)
         _check_discovery()
+        _check_startup()
         _check_rules()
     finally:
         for name, value in previous.items():
@@ -67,6 +68,15 @@ def _check_discovery():
     reports.arrived(results(common={'bonusType': 106}, arenaUniqueID=2))
     check('results deduplicate the announcement and keep Winter Raid', not session.sent
           and queue.all()[-1]['event_submode'] == 'winter_raid')
+    site.events.observe({'bonusType': 705}, context)
+    failure = session.sent.pop()['answer']
+    places.set_enabled(False)
+    failure(_Response(503))
+    places.set_enabled(True)
+    site.events.observe({'bonusType': 705}, context)
+    check('a transient failure during pause does not consume the signal for the session',
+          len(session.sent) == 1)
+    session.sent.pop()['answer'](_Response(200))
     places.current.modes = ['ranked']
     reports.arrived(results(common={'bonusType': 701, 'winnerTeam': None}))
     check('an unreadable score still discovers the raw type from personal results',
@@ -97,6 +107,42 @@ def _check_discovery():
     site.events.observe({'bonusType': 704}, context)
     session.sent.pop()['answer'](_Response(401))
     check('discovery suspends only the revoked link', places.current.blocked == 'revoked')
+
+
+def _check_startup():
+    from battle_conquest.battle_reports import BattleReports
+    from battle_conquest.report_queue import Queue
+    from battle_conquest.report_sender import Sender
+    from battle_conquest.site_link import SiteLink
+    symbolic = dict(id=42, symbol='EVENT', slug='test_event')
+    for scenario in ('published', 'timeout', 'older', 'failed'):
+        player, places, queue, _, _, _ = fixture()
+        session = Transport()
+        site = SiteLink(session, places, player)
+        reports = BattleReports(session, queue, places, player, events=site.events)
+        sender = Sender(session, player, queue, places, garage=lambda: True, events=site.events)
+        site.install()
+        reports.arrived(results(common={'bonusType': 700}, arenaUniqueID=700))
+        session.callbacks.pop(0)[1]()
+        answer = session.sent.pop()['answer']
+        sender.drain()
+        check('an early Other report is durable but waits for /me',
+              not session.sent and queue.captured(('eu', ACCOUNT, 700)))
+        if scenario == 'published':
+            answer(snapshot(symbolic))
+            stored = Queue(store=queue._store).all()[0]
+            check('startup rule survives a queue reload', stored.get('event_rule_id') == 42)
+        elif scenario == 'failed':
+            answer(_Response(503))
+        elif scenario == 'timeout':
+            session.callbacks.pop()[1]()
+        else:
+            answer(_Response(200, {'modes': ['other']}))
+        sender.drain()
+        row = json.loads(session.sent.pop()['post_data'])['battles'][0]
+        check('startup releases the right report after ' + scenario,
+              row.get('event_submode') == ('test_event' if scenario == 'published' else None)
+              and row.get('event_rule_id') == (42 if scenario == 'published' else None))
 
 
 def _check_rules():

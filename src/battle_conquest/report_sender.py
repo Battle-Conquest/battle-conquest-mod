@@ -226,7 +226,8 @@ class Sender(object):
             if now < self._waiting.get(self._target_key(target), 0):
                 continue
             reports = [report for report in self._queue.pending(target.url, target.modes)
-                       if report_owner(report) == (config.REGION, account)]
+                       if report_owner(report) == (config.REGION, account)
+                       and (self._events is None or not self._events.waiting(report))]
             if reports:
                 work.append((target, reports))
         if not work:
