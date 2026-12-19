@@ -182,10 +182,10 @@ class EventModes(object):
             _logger.warning('event discovery unavailable; normal capture continues')
 
     def _send(self, bonus, body, generation, attempt):
-        if generation is not self._seen or not self._active() or bonus in self._rules:
+        if generation is not self._seen or not self._active():
             return
         link = self._link
-        if not link.enabled:
+        if not link.enabled or bonus in self._rules:
             self._seen.discard(bonus)
             return
         live = getattr(self._account, 'live_account', self._account.account)
@@ -197,8 +197,13 @@ class EventModes(object):
             self._seen.discard(bonus)
             return
         secret = link.secret
+        # A silent transport and its late callback must settle the attempt only once.
+        pending = [True]
 
         def answered(response):
+            if not pending[0]:
+                return
+            pending[0] = False
             if generation is not self._seen or not self._active() or link.secret != secret:
                 return
             code = getattr(response, 'responseCode', None)
@@ -221,6 +226,7 @@ class EventModes(object):
                 self._session.callback(delay, lambda: self._send(bonus, body, generation, attempt + 1))
 
         try:
+            self._session.callback(config.API_TIMEOUT + 5.0, lambda: answered(None))
             self._session.fetch(self._site + '/api/mod/event-mode-observations', answered,
                                 headers={'X-Mod-Secret': secret, 'Content-Type': 'application/json'},
                                 timeout=config.API_TIMEOUT, method='POST', post_data=body)

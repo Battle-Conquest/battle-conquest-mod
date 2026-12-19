@@ -33,6 +33,7 @@ def check_dynamic_events():
     try:
         sys.modules.update(constants=constants, helpers=helpers)
         _check_discovery()
+        _check_missing_response()
         _check_startup()
         _check_rules()
     finally:
@@ -123,6 +124,44 @@ def _check_discovery():
     check('a replacement link has its own discovery receipts', len(session.sent) == 1)
     session.sent.pop()['answer'](_Response(401))
     check('discovery suspends only the revoked link', places.current.blocked == 'revoked')
+
+
+def _check_missing_response():
+    from battle_conquest import config
+    from battle_conquest.site_link import SiteLink
+    player, places, _, _, _, _ = fixture()
+    session = Transport()
+    site = SiteLink(session, places, player)
+    context = {'region': 'eu', 'id': ACCOUNT}
+    site.verify()
+    session.sent.pop()['answer'](snapshot())
+    site.events.observe({'bonusType': 700}, context)
+    signal = session.sent.pop()
+    delay, expire = session.callbacks.pop()
+    check('the discovery deadline lets the transport time out first', delay > config.API_TIMEOUT)
+    expire()
+    delay, retry = session.callbacks.pop()
+    check('a missing callback backs off before retrying', delay >= 10 and not session.sent)
+    retry()
+    second = session.sent.pop()
+    check('discovery retries the same technical signal', signal['post_data'] == second['post_data'])
+    second['answer'](_Response(200, {'schema': 1, 'ok': True}))
+    session.callbacks.pop()[1]()
+    signal['answer'](_Response(401))
+    site.events.observe({'bonusType': 700}, context)
+    check('a late response cannot revoke a confirmed link or restart retries',
+          not places.current.blocked and not session.callbacks and not session.sent)
+
+    site.events.observe({'bonusType': 701}, context)
+    session.sent.pop()['answer'](_Response(503))
+    retry = session.callbacks.pop()[1]
+    numeric = dict(id=43, revision=9, symbol=None, slug='number', client_version='v.test', bonus_type=701)
+    site.events.refresh({'event_modes': {'schema': 1, 'rules': [numeric]}})
+    retry()
+    check('publication cancels the outstanding retry', not session.sent)
+    site.events.refresh({'event_modes': {'schema': 1, 'rules': []}})
+    site.events.observe({'bonusType': 701}, context)
+    check('after withdrawal an unconfirmed type can be signalled again', len(session.sent) == 1)
 
 
 def _check_startup():
