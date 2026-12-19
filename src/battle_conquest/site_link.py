@@ -200,7 +200,7 @@ class SiteLink(object):
         self._legacy_ticks = 0 if isinstance(payload.get('event_modes'), dict) else 5
         if self.events.refresh(payload):
             # Advertise newly resolved capabilities before the next battle or enrolment.
-            self._session.callback(0.0, self.verify)
+            self._session.callback(0.0, lambda: self.verify(migrate=False))
         update = mod_updates.read(response, self._version)
         if update != self.mod_update or language_changed:
             self.mod_update = update
@@ -298,38 +298,44 @@ class SiteLink(object):
         self._changed()
         return forgot
 
-    def verify(self):
-        """Verify an owned key, or migrate the legacy key using the site's owner."""
-        legacy = self._destinations.legacy
-        if legacy is not None and not legacy.secret:
-            legacy = None
-        destination = legacy or self._destinations.current
-        if destination is None or not destination.secret or self._attempt is not None:
+    def verify(self, migrate=True):
+        """A pending migration must not delay the active owner's event rules."""
+        if self._attempt is not None:
             return
+        current, legacy = self._destinations.current, self._destinations.legacy
+        if current is not None and current.secret:
+            self._verify(current)
+        if migrate and legacy is not None and legacy.secret:
+            self._verify(legacy, legacy=True)
+
+    def _verify(self, destination, legacy=False):
         secret, identity = destination.secret, destination.owner
-        ticket = self._verification = object()
-        if legacy is None:
+        ticket = object()
+        if not legacy or self._destinations.current is None:
+            self._verification = ticket
+        if not legacy:
             self.events.checking(destination)
 
         def answered(response):
             latest = self._verification is ticket
-            if not latest and legacy is None:
+            if not latest and not legacy:
                 return
             if latest:
                 self._verification = None
-            current = (self._destinations.legacy if legacy is not None
+            current = (self._destinations.legacy if legacy
                        else self._destinations.for_owner(identity))
             if current is not destination or current.secret != secret:
                 return
             code = getattr(response, 'responseCode', None)
             if code == 401:
-                if legacy is not None:
+                if legacy:
                     self._destinations.legacy = None
                     self._destinations.save()
                 else:
                     self.events.reset()
                     self._destinations.forget(owner=identity)
-                self.mod_update = None
+                if latest:
+                    self.mod_update = None
                 self._changed()
                 return
             me, owner = read_me(response), me_owner(response)
@@ -343,7 +349,7 @@ class SiteLink(object):
                 self._changed()
                 return
             label, modes = me
-            if legacy is not None:
+            if legacy:
                 if self._destinations.legacy_unlinked(owner):
                     self._destinations.legacy = None
                     self._destinations.save()
@@ -369,7 +375,7 @@ class SiteLink(object):
 
         self._session.fetch(ME_PATH % self._site, answered,
                             headers={'X-Mod-Secret': secret, 'X-Mod-Version': self._version,
-                                     'X-Mod-Capabilities': capabilities_header(self.events if legacy is None else None)},
+                                     'X-Mod-Capabilities': capabilities_header(None if legacy else self.events)},
                             timeout=config.API_TIMEOUT)
 
     def _done(self, destination):

@@ -35,6 +35,7 @@ def check_dynamic_events():
         _check_discovery()
         _check_missing_response()
         _check_startup()
+        _check_pending_migration()
         _check_rules()
     finally:
         for name, value in previous.items():
@@ -200,6 +201,36 @@ def _check_startup():
               row.get('event_submode') == ('test_event' if scenario == 'published' else None)
               and row.get('event_rule_id') == (42 if scenario == 'published' else None)
               and row.get('event_rule_revision') == (2 if scenario == 'published' else None))
+
+
+def _check_pending_migration():
+    from battle_conquest.battle_reports import BattleReports
+    from battle_conquest.destinations import Destination, Destinations
+    from battle_conquest.site_link import SiteLink
+    for legacy_first in (True, False):
+        player, places, queue, _, _, _ = fixture()
+        places.legacy = Destination(places.url, enabled=True, secret='c' * 64)
+        places.save()
+        places = Destinations(('other',), store=places._store, account=player)
+        session = Transport()
+        site = SiteLink(session, places, player)
+        reports = BattleReports(session, queue, places, player, events=site.events)
+        site.install()
+        session.callbacks.pop(0)[1]()
+        reports.arrived(results(common={'bonusType': 700}))
+        requests = dict((item['headers']['X-Mod-Secret'], item['answer']) for item in session.sent)
+        check('pending migration cannot delay the active lookup', len(requests) == 2)
+        old = requests[places.legacy.secret]
+        if legacy_first:
+            old(_Response(503))
+            check('migration failure leaves the active lookup pending', site.events.waiting(queue.all()[0]))
+        requests[places.current.secret](snapshot(dict(id=42, revision=2, symbol='EVENT', slug='test_event')))
+        if not legacy_first:
+            old(snapshot(dict(id=99, revision=1, symbol='EVENT', slug='obsolete')))
+        check('only the current key can classify the first result during migration',
+              queue.all()[0].get('event_rule_id') == 42 and site.events.supported() == ['test_event'])
+        check('migration is retained for retry or resolved independently',
+              (places.legacy is not None) == legacy_first)
 
 
 def _check_rules():
