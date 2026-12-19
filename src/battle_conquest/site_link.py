@@ -25,6 +25,7 @@ import logging
 
 from battle_conquest import config, i18n, mod_updates
 from battle_conquest.battle_owner import account_id, REGIONS
+from battle_conquest.event_modes import EventModes
 from battle_conquest.quest_details import header as capabilities_header
 from battle_conquest.destinations import LABEL, new_secret, secret_hash, clean_modes
 
@@ -45,7 +46,7 @@ _GIVE_UP_SECONDS = 600.0
 # Check a stored link on the next frame, after the page and notices have
 # subscribed. Waiting thirty seconds lets the garage's first reminder pass
 # while a revoked key still looks linked.
-_VERIFY_SECONDS = 1800.0
+_VERIFY_SECONDS = 300.0
 
 
 def read_me(response):
@@ -173,6 +174,9 @@ class SiteLink(object):
         self._account = account
         self._site = (site or config.SITE).rstrip('/')
         self._version = version
+        self.events = EventModes(session, destinations, account, self._site)
+        self._verification = None
+        self._legacy_ticks = 0
         self._attempt = None
         self._listeners = []
         self._endings = []
@@ -187,10 +191,16 @@ class SiteLink(object):
         try:
             payload = json.loads(response.body)
         except (ValueError, TypeError, AttributeError):
-            payload = None
+            return
+        if not isinstance(payload, dict):
+            return
         destination = self._destinations.current
         language_changed = i18n.accept(payload, getattr(self._account, 'account', None),
                                        destination.secret if destination else None)
+        self._legacy_ticks = 0 if isinstance(payload.get('event_modes'), dict) else 5
+        if self.events.refresh(payload):
+            # Advertise newly resolved capabilities before the next battle or enrolment.
+            self._session.callback(0.0, self.verify)
         update = mod_updates.read(response, self._version)
         if update != self.mod_update or language_changed:
             self.mod_update = update
@@ -222,12 +232,23 @@ class SiteLink(object):
 
     def install(self):
         self._session.callback(0.0, self.verify)
-        self._session.repeat(_VERIFY_SECONDS, self.verify)
+        self._session.repeat(_VERIFY_SECONDS, self._refresh)
+        self._session.on_close(self.events.reset)
         on_change = getattr(self._account, 'on_change', None)
         if on_change is not None:
             on_change(self._account_changed)
 
+    def _refresh(self):
+        # Keep the original half-hour cadence for sites without the extension.
+        if self._legacy_ticks:
+            self._legacy_ticks -= 1
+            return
+        self.verify()
+
     def _account_changed(self):
+        self._legacy_ticks = 0
+        self._verification = None
+        self.events.reset()
         if self._attempt is not None:
             self._attempt.cancel()
             self._attempt = None
@@ -266,6 +287,8 @@ class SiteLink(object):
         if self._attempt is not None:
             self._attempt.cancel()
             self._attempt = None
+        self._verification = None
+        self.events.reset()
         forgot = self._destinations.forget()
         self.mod_update = None
         if forgot:
@@ -282,8 +305,14 @@ class SiteLink(object):
         if destination is None or not destination.secret or self._attempt is not None:
             return
         secret, identity = destination.secret, destination.owner
+        ticket = self._verification = object()
 
         def answered(response):
+            latest = self._verification is ticket
+            if not latest and legacy is None:
+                return
+            if latest:
+                self._verification = None
             current = (self._destinations.legacy if legacy is not None
                        else self._destinations.for_owner(identity))
             if current is not destination or current.secret != secret:
@@ -294,6 +323,7 @@ class SiteLink(object):
                     self._destinations.legacy = None
                     self._destinations.save()
                 else:
+                    self.events.reset()
                     self._destinations.forget(owner=identity)
                 self.mod_update = None
                 self._changed()
@@ -326,12 +356,14 @@ class SiteLink(object):
                 current.label, current.modes = label, clean_modes(modes, self._destinations._known)
                 self._destinations.save()
                 self._changed()
-            if self._destinations.identity() == owner:
+            verified = self._destinations.current
+            if (latest and self._destinations.identity() == owner and verified is not None
+                    and verified.secret == secret and not verified.blocked):
                 self._read_update(response)
 
         self._session.fetch(ME_PATH % self._site, answered,
                             headers={'X-Mod-Secret': secret, 'X-Mod-Version': self._version,
-                                     'X-Mod-Capabilities': capabilities_header()},
+                                     'X-Mod-Capabilities': capabilities_header(self.events if legacy is None else None)},
                             timeout=config.API_TIMEOUT)
 
     def _done(self, destination):

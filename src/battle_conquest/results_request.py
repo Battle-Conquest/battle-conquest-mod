@@ -15,7 +15,8 @@ class Requests(RequestContext):
     """Battles the server announced, asked about one at a time."""
 
     def __init__(self, session, deliver, taking=None, garage=at_garage, cache=results_cache,
-                 limit=LIMIT, now=time.time, context=None, journal=None, captured=None):
+                 limit=LIMIT, now=time.time, context=None, journal=None, captured=None, events=None):
+        self._events = events
         self._journal = journal
         self._captured = captured or (lambda key: False)
         self._garage_ready = now() + 5.0 if journal is not None else 0
@@ -103,15 +104,17 @@ class Requests(RequestContext):
         arena_id = arena_id_of(message)
         if arena_id is None:
             return
+        origin = self._context_now()
+        if self._journal is not None and not (origin or {}).get('id'):
+            origin = self._origin or origin
+        if self._events is not None and 0 < arena_id <= 18446744073709551615:
+            self._events.observe(message.data, origin)
         if not self._taking():
             self._say_once('nothing taking',
                            'a battle finished, but nothing is taking battle reports right now, '
                            'so the server is not asked about it. Turn the setting on, or link a '
                            'site that wants it')
             return
-        origin = self._context_now()
-        if self._journal is not None and not (origin or {}).get('id'):
-            origin = self._origin or origin
         scope = (origin.get('region'), origin.get('id')) if origin is not None else None
         known = next((key for key in self._pending + ([self._asking] if self._asking else [])
                       if self._arena(key) == arena_id and (not isinstance(key, tuple) or key[:2] == scope)), None)
@@ -421,8 +424,8 @@ class Requests(RequestContext):
 
 
 def install(session, deliver, taking=None, garage=at_garage, cache=results_cache, context=None,
-            journal=None, captured=None):
+            journal=None, captured=None, events=None):
     requests = Requests(session, deliver, taking=taking, garage=garage, cache=cache, context=context,
-                        journal=journal, captured=captured)
+                        journal=journal, captured=captured, events=events)
     requests.install()
     return requests

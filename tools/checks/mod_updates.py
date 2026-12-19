@@ -55,17 +55,22 @@ def check_mod_updates_contract():
     session = _Session()
     sites = SiteLink(session, places, _Link(), site='https://example.test', version='1.0.0')
     sites.install()
-    check('verification runs at startup and every thirty minutes',
+    check('verification runs at startup and schedules a refresh',
           session.callbacks[0][0] == 0.0 and len(session.repeats) == 2)
     # The fake stores the periodic callback; record its actual interval too.
     intervals = []
     session.repeat = lambda seconds, func: intervals.append(seconds)
     sites.install()
-    check('periodic verification uses 1800 seconds', intervals == [1800.0])
+    check('event refresh runs every five minutes', intervals == [300.0])
     sites.verify()
     check('paused sending still asks for updates with the installed version',
           session.sent[-1]['headers']['X-Mod-Version'] == '1.0.0' and not places.enabled)
     session.sent[-1]['answer'](_response(_update()))
+    for _ in range(5):
+        session.repeats[1]()
+    check('an older server keeps the 30-minute interval', len(session.sent) == 1)
+    session.repeats[1]()
+    check('an older server is still verified after 30 minutes', len(session.sent) == 2)
     check('the response is retained for both UIs', sites.mod_update['target_version'] == '1.2.0')
     page = template(SettingsWindow(session, sites, places).state(), _Templates)
     text = ' '.join(item.get('text', '') for item in page['column2'])

@@ -64,6 +64,7 @@ from checks.owner_migration_review import (check_legacy_unlink_race, check_legac
                                            check_legacy_unlink_owner_scope)
 from checks.queue_write_review import check_owner_capture_write_failure, check_owner_enrichment_write_failure
 from checks.engine import FakeBigWorld
+from checks.event_modes import check_dynamic_events
 from checks.mod_installer import check_mod_installer, check_update_impact
 from checks.mod_updates import (check_mod_updates_contract, check_mod_updates_garage,
                                 check_mod_updates_teardown)
@@ -224,6 +225,7 @@ def main():
         check_quest_review()
         check_quest_repairs()
         check_battle_report_reading()
+        check_dynamic_events()
         check_battle_report_tank()
         check_battle_report_arena_id()
         check_battle_report_queue()
