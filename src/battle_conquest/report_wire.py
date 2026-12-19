@@ -5,7 +5,7 @@ The sender re-exports these helpers for its existing callers.
 """
 import json
 
-FIELDS = ('owner', 'arena_unique_id', 'mode', 'event_submode', 'finished_at',
+FIELDS = ('owner', 'arena_unique_id', 'mode', 'event_submode', 'event_rule_id', 'event_rule_revision', 'finished_at',
           'outcome', 'survived', 'vehicle', 'metrics', 'quest_details')
 
 

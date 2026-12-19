@@ -35,7 +35,7 @@ ECONOMY = ('originalCredits', 'subtotalCredits', 'credits', 'factualCredits', 'p
            'wotPlusProBoostFreeXP')
 
 
-def capabilities():
+def capabilities(events=None):
     from battle_conquest.modes import supported_event_submodes
     result = {'schema': 1, 'fields': ['started_at', 'vehicles', 'economy', 'economy_version'] + list(METRICS),
             'modes': list(MODES),
@@ -45,13 +45,15 @@ def capabilities():
                                    'clan_credit_reserve_30'],
             'assumed_scenarios': ['credit_reserve_50']}
     submodes = supported_event_submodes()
+    if events is not None:
+        submodes = sorted(set(submodes + events.supported()))
     if submodes:
         result['event_submodes'] = submodes
     return result
 
 
-def header():
-    return json.dumps(capabilities(), separators=(',', ':'))
+def header(events=None):
+    return json.dumps(capabilities(events), separators=(',', ':'))
 
 
 def quest_mode(bonus, constants=None):

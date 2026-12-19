@@ -180,7 +180,16 @@ revoked from your page on the site, after which the mod forgets it by itself.
 At startup the mod checks any saved key with the site. A revoked key is removed
 and the garage offers **Link my account** again. If the site is temporarily
 unreachable, the saved link is kept and checked again later.
-The check runs at startup and every 30 minutes, even while sending is paused.
+The check runs at startup and every five minutes (30 minutes for older sites),
+even while sending is paused.
+It downloads current event mappings and advertises the events this client can
+recognize. When linked and sending, the mod automatically signals a previously
+unrecognized Other type after a battle. The separate authenticated signal
+contains only the numeric type, matching WoT constant names, region and game
+version. It is deduplicated in memory for the session. Pausing also stops these
+signals. The site stores technical discoveries without player or arena IDs.
+Once an admin publishes a mapping, subsequent matching reports carry the
+event slug, rule ID and publication revision. Ambiguous matches remain generic Other.
 It announces the installed version and reads the site's optional update status.
 A newer stable release, including one available only on GitHub, raises a garage
 warning once per target version per session. If you are in battle it waits for

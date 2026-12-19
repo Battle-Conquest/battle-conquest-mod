@@ -110,7 +110,8 @@ class Sender(object):
     """Gives each destination the battles it is owed, a batch at a time."""
 
     def __init__(self, session, account, queue=None, destinations=None,
-                 version='', garage=at_garage, refused_store=REFUSED_STORE):
+                 version='', garage=at_garage, refused_store=REFUSED_STORE, events=None):
+        self._events = events
         self._session = session
         self._account = account
         self._queue = queue if queue is not None else Queue()
@@ -225,7 +226,8 @@ class Sender(object):
             if now < self._waiting.get(self._target_key(target), 0):
                 continue
             reports = [report for report in self._queue.pending(target.url, target.modes)
-                       if report_owner(report) == (config.REGION, account)]
+                       if report_owner(report) == (config.REGION, account)
+                       and (self._events is None or not self._events.waiting(report))]
             if reports:
                 work.append((target, reports))
         if not work:
@@ -317,7 +319,7 @@ class Sender(object):
             raise ValueError('every battle in a batch must have the same verified owner')
         return json.dumps({
             'schema': SCHEMA,
-            'client': {'mod': MOD_NAME, 'version': self._version, 'capabilities': capabilities()},
+            'client': {'mod': MOD_NAME, 'version': self._version, 'capabilities': capabilities(self._events)},
             'account': {'id': account_number(reports[0].get('account')),
                         # A property of the client, not of a battle: one
                         # installation plays on one realm.
@@ -406,9 +408,9 @@ class Sender(object):
         keep_refused(batch, code, self._refused_store)
 
 
-def install(session, account, destinations=None, version='', queue=None):
+def install(session, account, destinations=None, version='', queue=None, events=None):
     """Install the sender over the capture's shared queue."""
     sender = Sender(session, account, queue=queue,
-                    destinations=destinations, version=version)
+                    destinations=destinations, version=version, events=events)
     sender.install()
     return sender

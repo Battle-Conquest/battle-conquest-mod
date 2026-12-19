@@ -45,19 +45,20 @@ def start(generation=0, reload_update=None):
         # own copy of it.
         queue = Queue()
         reports = battle_reports.install(_session, places, player, queue,
-                                         diagnostic=Diagnostic(version=VERSION))
+                                         diagnostic=Diagnostic(version=VERSION), events=site.events)
         # After the capture, whose door it delivers through: this asks the
         # server for the battles the player never opened, which is the only way
         # they are captured at all.
         requests = results_request.install(_session, reports.arrived, reports.anything_wanted,
-                                            context=request_context, journal=Journal(), captured=queue.captured)
+                                            context=request_context, journal=Journal(), captured=queue.captured,
+                                            events=site.events)
         def report_saved(report):
             key = (report['owner']['region'], report['account'], long(report['arena_unique_id']))
             if queue.captured(key):
                 requests.complete(key)
 
         reports.on_capture(report_saved)
-        sender = report_sender.install(_session, player, places, VERSION, queue)
+        sender = report_sender.install(_session, player, places, VERSION, queue, events=site.events)
         quest_repairs.install(_session, player, places, reports.arrived,
                               context=request_context, observe_stale=reports.arrived, requests=requests)
         from battle_conquest import garage_display

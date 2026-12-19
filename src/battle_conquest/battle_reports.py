@@ -92,7 +92,8 @@ _logger = logging.getLogger('battle_conquest.battle_reports')
 class BattleReports(object):
     """Captures a battle's results the moment the client has them."""
 
-    def __init__(self, session, queue=None, destinations=None, account=None, diagnostic=None):
+    def __init__(self, session, queue=None, destinations=None, account=None, diagnostic=None, events=None):
+        self._events = events
         self._session = session
         self._queue = queue if queue is not None else Queue()
         self._destinations = destinations
@@ -303,6 +304,10 @@ class BattleReports(object):
         """Queue a battle's results, and say whether anything was queued."""
         if results is None:
             return False
+        owner, reason = owner_of(results, request_context)
+        rule = None
+        if self._events is not None and owner is not None:
+            rule = self._events.observe(results.get('common'), owner)
         report = report_of(results, constants=constants)
         if report is None:
             # A warning, not a debug: nothing else says a battle went
@@ -315,12 +320,13 @@ class BattleReports(object):
             return False
         if request_context is not None:
             report['request_owner'] = dict(request_context) if isinstance(request_context, dict) else {}
-        owner, reason = owner_of(results, request_context)
         if owner is None:
             report['quarantine'] = reason
             self._queue.add(report)
             _logger.warning('battle %s isolated: %s', report['arena_unique_id'], reason)
             return False
+        if rule is not None and report['mode'] == 'other':
+            report['event_submode'], report['event_rule_id'], report['event_rule_revision'] = rule
         report['owner'] = owner
         report['account'] = str(owner['id'])
         name = owner_name(results, owner)
@@ -347,6 +353,8 @@ class BattleReports(object):
             return False
         if not self._queue.add(report):
             return False
+        if self._events is not None and report['mode'] == 'other' and 'event_submode' not in report:
+            self._events.defer(report, results['common'].get('bonusType'), self._queue)
         for callback in list(self._listeners):
             try:
                 callback(report)
@@ -363,8 +371,8 @@ class BattleReports(object):
         return True
 
 
-def install(session, destinations=None, account=None, queue=None, diagnostic=None):
+def install(session, destinations=None, account=None, queue=None, diagnostic=None, events=None):
     reports = BattleReports(session, queue=queue,
-                            destinations=destinations, account=account, diagnostic=diagnostic)
+                            destinations=destinations, account=account, diagnostic=diagnostic, events=events)
     reports.install()
     return reports
