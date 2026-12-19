@@ -326,7 +326,7 @@ class BattleReports(object):
             _logger.warning('battle %s isolated: %s', report['arena_unique_id'], reason)
             return False
         if rule is not None and report['mode'] == 'other':
-            report['event_submode'], report['event_rule_id'] = rule
+            report['event_submode'], report['event_rule_id'], report['event_rule_revision'] = rule
         report['owner'] = owner
         report['account'] = str(owner['id'])
         name = owner_name(results, owner)

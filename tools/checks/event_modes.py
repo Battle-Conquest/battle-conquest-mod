@@ -64,6 +64,7 @@ def _check_discovery():
           and signal['headers']['X-Mod-Secret'] == places.current.secret
           and json.loads(signal['post_data']) == {'schema': 1, 'bonus_type': 700, 'region': 'eu',
                                                  'symbols': ['ALIAS', 'EVENT'], 'client_version': 'v.test'})
+    signal['answer'](_Response(200, {'schema': 1, 'ok': True}))
     reports.arrived(results(common={'bonusType': 700}))
     reports.arrived(results(common={'bonusType': 106}, arenaUniqueID=2))
     check('results deduplicate the announcement and keep Winter Raid', not session.sent
@@ -76,7 +77,12 @@ def _check_discovery():
     site.events.observe({'bonusType': 705}, context)
     check('a transient failure during pause does not consume the signal for the session',
           len(session.sent) == 1)
-    session.sent.pop()['answer'](_Response(200))
+    for response in (_Response(200, {'schema': 1, 'ok': False}), _Response(204)):
+        session.sent.pop()['answer'](response)
+        delay, retry = session.callbacks.pop()
+        check('an HTTP success without a positive receipt still backs off', delay >= 10)
+        retry()
+    session.sent.pop()['answer'](_Response(200, {'schema': 1, 'ok': True}))
     places.current.modes = ['ranked']
     reports.arrived(results(common={'bonusType': 701, 'winnerTeam': None}))
     check('an unreadable score still discovers the raw type from personal results',
@@ -96,15 +102,25 @@ def _check_discovery():
     delay, retry = session.callbacks.pop()
     player.account = OTHER
     site._account_changed()
-    session.sent.pop()
+    session.sent.pop()['answer'](_Response(200, {'modes': ['other'], 'account_id': OTHER,
+                                                   'event_modes': {'schema': 1, 'rules': []}}))
+    site.events.observe({'bonusType': 700}, dict(context, id=OTHER))
+    check('one account cannot suppress discovery for another', len(session.sent) == 1)
+    session.sent.pop()['answer'](_Response(200, {'schema': 1, 'ok': True}))
     retry()
     stale(_Response(401))
     check('switching links invalidates both callbacks and scheduled retries',
           not session.sent and places.enabled and not places.for_owner(('eu', ACCOUNT)).blocked)
     player.account = ACCOUNT
+    site._account_changed()
+    session.sent.pop()['answer'](snapshot())
+    site.events.observe({'bonusType': 700}, context)
+    check('a confirmed discovery survives switching away and back to the same link', not session.sent)
+    places.remember('BC', ['other'], 'c' * 64)
     site.verify()
     session.sent.pop()['answer'](snapshot())
-    site.events.observe({'bonusType': 704}, context)
+    site.events.observe({'bonusType': 700}, context)
+    check('a replacement link has its own discovery receipts', len(session.sent) == 1)
     session.sent.pop()['answer'](_Response(401))
     check('discovery suspends only the revoked link', places.current.blocked == 'revoked')
 
@@ -114,7 +130,7 @@ def _check_startup():
     from battle_conquest.report_queue import Queue
     from battle_conquest.report_sender import Sender
     from battle_conquest.site_link import SiteLink
-    symbolic = dict(id=42, symbol='EVENT', slug='test_event')
+    symbolic = dict(id=42, revision=2, symbol='EVENT', slug='test_event')
     for scenario in ('published', 'timeout', 'older', 'failed'):
         player, places, queue, _, _, _ = fixture()
         session = Transport()
@@ -131,7 +147,8 @@ def _check_startup():
         if scenario == 'published':
             answer(snapshot(symbolic))
             stored = Queue(store=queue._store).all()[0]
-            check('startup rule survives a queue reload', stored.get('event_rule_id') == 42)
+            check('startup rule survives a queue reload', stored.get('event_rule_id') == 42
+                  and stored.get('event_rule_revision') == 2)
         elif scenario == 'failed':
             answer(_Response(503))
         elif scenario == 'timeout':
@@ -142,7 +159,8 @@ def _check_startup():
         row = json.loads(session.sent.pop()['post_data'])['battles'][0]
         check('startup releases the right report after ' + scenario,
               row.get('event_submode') == ('test_event' if scenario == 'published' else None)
-              and row.get('event_rule_id') == (42 if scenario == 'published' else None))
+              and row.get('event_rule_id') == (42 if scenario == 'published' else None)
+              and row.get('event_rule_revision') == (2 if scenario == 'published' else None))
 
 
 def _check_rules():
@@ -154,8 +172,8 @@ def _check_rules():
     site = SiteLink(session, places, player)
     reports = BattleReports(session, queue, places, player, events=site.events)
     sender = Sender(session, player, queue, places, events=site.events)
-    symbolic = dict(id=42, symbol='EVENT', slug='test_event', client_version='older', bonus_type=999)
-    numeric = dict(id=43, symbol=None, slug='number', client_version='v.test', bonus_type=701)
+    symbolic = dict(id=42, revision=2, symbol='EVENT', slug='test_event', client_version='older', bonus_type=999)
+    numeric = dict(id=43, revision=9, symbol=None, slug='number', client_version='v.test', bonus_type=701)
     site.verify()
     session.sent.pop()['answer'](snapshot(symbolic, numeric, dict(symbolic, symbol='RANKED'),
                                          dict(numeric, client_version='older', slug='wrong')))
@@ -172,7 +190,13 @@ def _check_rules():
         row = payload['battles'][-1]
         check('an active event reaches the queue and schema-1 batch',
               row['event_submode'] == rule['slug'] and row['event_rule_id'] == rule['id']
+              and row['event_rule_revision'] == rule['revision']
               and rule['slug'] in payload['client']['capabilities']['event_submodes'] and not session.sent)
+    site.verify()
+    session.sent.pop()['answer'](snapshot(dict(symbolic, revision=4), numeric))
+    reports.arrived(results(common={'bonusType': 700}, arenaUniqueID=702))
+    check('a new revision applies only to subsequent battles even when the slug is unchanged',
+          queue.all()[-1]['event_rule_revision'] == 4 and queue.all()[0]['event_rule_revision'] == 2)
     site.verify()
     stale = session.sent.pop()['answer']
     site.verify()

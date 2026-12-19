@@ -2,11 +2,13 @@
 import json
 import logging
 import re
+import weakref
 
 from battle_conquest import config, modes
 from battle_conquest.battle_owner import account_id, report_owner
 from battle_conquest.destinations import battles_url, valid_url
 from battle_conquest.report_sender import retry_later
+from battle_conquest.report_wire import answer
 
 _logger = logging.getLogger('battle_conquest.event_modes')
 _SYMBOL = re.compile(r'\A[A-Z][A-Z0-9_]{0,95}\Z')
@@ -37,7 +39,7 @@ def _resolve(rules, version):
         return {}
     matches = {}
     for rule in rules:
-        if not isinstance(rule, dict) or not _positive(rule.get('id')):
+        if not isinstance(rule, dict) or not _positive(rule.get('id')) or not _positive(rule.get('revision')):
             continue
         slug, symbol = rule.get('slug'), rule.get('symbol')
         if not isinstance(slug, basestring) or not _SLUG.match(slug):
@@ -50,7 +52,7 @@ def _resolve(rules, version):
             continue
         if not _positive(value) or modes.mode_of(value, constants) != 'other' or modes.event_submode(value, constants):
             continue
-        matches.setdefault(value, set()).add((slug, rule['id']))
+        matches.setdefault(value, set()).add((slug, rule['id'], rule['revision']))
     return dict((value, next(iter(entries))) for value, entries in matches.items() if len(entries) == 1)
 
 
@@ -60,6 +62,8 @@ class EventModes(object):
         self._destinations = destinations
         self._account = account
         self._site = site
+        # A login switch cancels in-flight work, but not receipts for the same saved link.
+        self._confirmed = weakref.WeakKeyDictionary()
         self.reset()
 
     def reset(self):
@@ -108,7 +112,7 @@ class EventModes(object):
     def supported(self):
         if not self._active():
             return []
-        return sorted(set(slug for slug, rule_id in self._rules.values()))
+        return sorted(set(rule[0] for rule in self._rules.values()))
 
     def refresh(self, payload):
         """Called only for a verified /me response for the current secret."""
@@ -134,7 +138,7 @@ class EventModes(object):
         changed = set()
         for report, bonus, queue in early.values():
             if bonus in self._rules and self._active() and report_owner(report) == current.owner:
-                report['event_submode'], report['event_rule_id'] = self._rules[bonus]
+                report['event_submode'], report['event_rule_id'], report['event_rule_revision'] = self._rules[bonus]
                 changed.add(queue)
         for queue in changed:
             queue.save()
@@ -161,7 +165,7 @@ class EventModes(object):
                 return
             if bonus in self._rules:
                 return self._rules[bonus]
-            if bonus in self._seen or not self._version:
+            if bonus in self._seen or bonus in self._confirmed.get(current, ()) or not self._version:
                 return
             from constants import ARENA_BONUS_TYPE as constants
             symbols = []
@@ -190,6 +194,7 @@ class EventModes(object):
             self._session.callback(5.0, lambda: self._send(bonus, body, generation, attempt))
             return
         if account_id(live) != link.owner[1]:
+            self._seen.discard(bonus)
             return
         secret = link.secret
 
@@ -197,6 +202,14 @@ class EventModes(object):
             if generation is not self._seen or not self._active() or link.secret != secret:
                 return
             code = getattr(response, 'responseCode', None)
+            if code is not None and 200 <= code < 300:
+                receipt = (answer(response) or {}) if code == 200 else {}
+                if (type(receipt.get('schema')) in (int, long) and receipt['schema'] == 1
+                        and receipt.get('ok') is True):
+                    self._confirmed.setdefault(link, set()).add(bonus)
+                    return
+                # A proxy can return an HTML page with status 200 during maintenance.
+                code = None
             if code == 401:
                 self._destinations.block(link.owner, secret, 'revoked')
             elif retry_later(code):

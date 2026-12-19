@@ -189,7 +189,7 @@ contains only the numeric type, matching WoT constant names, region and game
 version. It is deduplicated in memory for the session. Pausing also stops these
 signals. The site stores technical discoveries without player or arena IDs.
 Once an admin publishes a mapping, subsequent matching reports carry the
-event slug and rule ID. Ambiguous matches remain generic Other.
+event slug, rule ID and publication revision. Ambiguous matches remain generic Other.
 It announces the installed version and reads the site's optional update status.
 A newer stable release, including one available only on GitHub, raises a garage
 warning once per target version per session. If you are in battle it waits for
