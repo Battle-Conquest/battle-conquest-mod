@@ -8,6 +8,12 @@ Testing prerelease. In-game acceptance remains pending.
 
 - Maintenance updates to the mod and its release tooling.
 
+### Changes in this build
+
+- Signaler les modes Other et appliquer les règles du site
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.3
 
 Battle-Conquest for **World of Tanks EU 2.4.2.2**.
