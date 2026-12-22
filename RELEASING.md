@@ -278,5 +278,8 @@ battle-conquest-mod_X.Y.Z.zip
    le changelog et le [guide d'installation](README.md#install) accessibles depuis
    la soumission doivent annoncer OpenWG **inclus dans le ZIP**, préciser ces
    chemins, le redémarrage et la conservation de la configuration lors d'une mise à jour.
+   Pour la nouvelle soumission liée à #106, vérifier que le changelog mentionne
+   la suppression de l'installation et du rechargement à chaud depuis le garage,
+   ainsi que le téléchargement sur WGMods et l'installation manuelle.
 5. Attendre la décision de Wargaming avant de modifier la version approuvée
    affichée sur le site. Ne pas remplacer une release stable pour cette correction.

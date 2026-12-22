@@ -11,6 +11,7 @@ Testing prerelease. In-game acceptance remains pending.
 ### Changes in this build
 
 - Signaler les modes Other et appliquer les règles du site
+- Remove update installation and live reloading from the garage. Download updates from WGMods and install them manually.
 
 This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
 

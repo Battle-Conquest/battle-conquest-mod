@@ -28,7 +28,7 @@ _logger = logging.getLogger('battle_conquest')
 _session = None
 
 
-def start(generation=0, reload_update=None):
+def start(generation=0):
     """Install everything the mod owns. Idempotent by way of stop()."""
     global _session
     if _session is not None:
@@ -70,7 +70,7 @@ def start(generation=0, reload_update=None):
         mods_list.install(_session)
         # After the page, which it falls back on: the garage's notice is how a
         # client without modsSettingsApi links at all.
-        notices.install(_session, site, places, player, page, reload_update=reload_update)
+        notices.install(_session, site, places, player, page)
     except Exception:
         # A feature that fails halfway leaves the ones before it installed.
         # Without this the session is orphaned: the loader sees start() fail
@@ -80,10 +80,6 @@ def start(generation=0, reload_update=None):
         _logger.exception('start failed, rolling back')
         stop()
         raise
-
-
-def can_reload():
-    return _session is not None and _session.can_restore_patches()
 
 
 def stop():

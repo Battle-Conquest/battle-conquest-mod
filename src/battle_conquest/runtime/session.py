@@ -179,18 +179,6 @@ class Session(object):
         current = own.get(name, _ABSENT) if own is not None else getattr(holder, name, _ABSENT)
         return current is replacement
 
-    def can_restore_patches(self):
-        if not self.alive:
-            return False
-        restored = {}
-        for holder, name, original, replacement in reversed(self._patches):
-            key = id(holder), name
-            owns = restored[key] is replacement if key in restored else self._owns_patch(holder, name, replacement)
-            if not owns:
-                return False
-            restored[key] = original
-        return True
-
     def _run_closers(self):
         for func in reversed(self._closers):
             try:

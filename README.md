@@ -14,12 +14,12 @@ Not affiliated with Wargaming.net. Derived from
 
 1. Link your Wargaming account on [battle-conquest.eu](https://battle-conquest.eu)
    first: until it is, every battle the mod sends is refused.
-2. Prefer the **Wargaming-approved version on WGMods**, linked from the
-   [Battle-Conquest mod page](https://battle-conquest.eu/my-mod). Download its
-   complete installation archive or use the WGMods application with all supplied
-   dependencies. For versions **1.2.1 and later**, the integrated card requires
-   the shared OpenWG Gameface package described below. Older approved versions
-   can have different requirements.
+2. Get the **Wargaming-approved version** from the
+   [Battle-Conquest listing on WGMods](https://wgmods.net/8053/). Download the
+   complete archive or use the WGMods application with all supplied dependencies.
+   For versions **1.2.1 and later**, the integrated card requires the shared OpenWG
+   Gameface package described below. Older approved versions can have different
+   requirements.
    For the very latest version, download `battle-conquest-mod_<version>.zip`
    from the [latest GitHub release](https://github.com/Battle-Conquest/battle-conquest-mod/releases/latest).
    This ZIP includes the Battle-Conquest WOTMOD, the pinned OpenWG Gameface
@@ -49,7 +49,8 @@ Not affiliated with Wargaming.net. Derived from
 Fully close the game. Back up `mods/configs/battle_conquest/` privately and leave
 it in place: it contains the account link, queues and display preferences.
 Remove only the previous Battle-Conquest `.wotmod` and disable any development
-bootstrap, then [install the complete ZIP for your game version](#install).
+bootstrap, then download the complete ZIP from [WGMods](https://wgmods.net/8053/)
+and [install it for your game version](#install).
 Keep one Battle-Conquest package in the current game folder. The shared
 dependency is exactly
 `mods/<game version>/net.openwg/net.openwg.gameface_1.2.2.wotmod` (MIT); both its
@@ -63,24 +64,6 @@ replacing it; this release pins and tests 1.2.2, not arbitrary OpenWG versions.
 Do not leave multiple active versions of the shared dependency. Restart, check
 the card and account link, then verify that a battle reaches the site once.
 Without OpenWG, battle capture still works and the detailed window is the fallback.
-
-On Windows, a linked public installation can also offer **Install version
-X.Y.Z** in the garage. The action uses the version approved
-on WGMods and checks the corresponding stable GitHub ZIP against its release
-receipt. The garage describes what changed and whether a restart is needed.
-If the change can be applied while WoT is open, the verified Python code is
-loaded in the garage and the package on disk is replaced when you later close
-the game. The loader, game resources, shared dependencies and unavailable
-impact information require a restart. In that case, click once, wait for the
-ready notification, and fully close WoT. The updater replaces the existing mod
-file in place, so its filename can still show the previous version.
-
-The manual download remains available if an automatic installation cannot use
-the current game folder or the installed shared Gameface package. If you need
-to roll back after a successful update, close WoT, then use the latest
-`previous-*.wotmod.bak` under `mods/configs/battle_conquest/update/` to replace
-the updated Battle-Conquest package, keeping its `.wotmod` filename. Leave a
-single active Battle-Conquest package in the game folder.
 
 Maintainers: submit the complete tested ZIP to WGMods, with its installation
 instructions and SHA-256; see [the submission checklist](RELEASING.md#wgmods-submission).
@@ -169,7 +152,7 @@ in the mods list (the icon at the top of the garage) that opens this page:
 | Your battles on the site | **Open** shows your page on the site, where a link is revoked |
 | Last sent | when the last batch left this session, and what the site made of it |
 | Waiting to be sent | battles of the account logged in still in the queue |
-| Mod updates | installed version, known WGMods and GitHub versions, and the recommended download source |
+| Mod updates | installed version and the latest approved version on WGMods |
 
 The page's own box (enabled) pauses sending: battles played meanwhile are not
 kept. **Unlink** forgets the current account's key; other accounts and queued reports are preserved. Revoke it on the site too.
@@ -190,12 +173,12 @@ version. It is deduplicated in memory for the session. Pausing also stops these
 signals. The site stores technical discoveries without player or arena IDs.
 Once an admin publishes a mapping, subsequent matching reports carry the
 event slug, rule ID and publication revision. Ambiguous matches remain generic Other.
-It announces the installed version and reads the site's optional update status.
-A newer stable release, including one available only on GitHub, raises a garage
-warning once per target version per session. If you are in battle it waits for
-the garage. **Update my mod** opens `/my-mod` in your own browser. WGMods remains
-the recommended download whenever its approved version can update your installation;
-GitHub can carry a still newer release. Servers without optional update information remain compatible. Account linking
+It announces the installed version and reads the site's optional WGMods version.
+When a newer approved version is available, the mod displays a notice in the
+garage once per version per session. **Download and install manually from WGMods**
+opens the Battle-Conquest listing in the player's browser. Download the ZIP
+there, close the game and follow [the manual update steps](#updating-an-existing-installation).
+Servers without optional update information remain compatible. Account linking
 requires the identity metadata delivered by Battle-Conquest#1012.
 
 ## What is sent, and what is not
