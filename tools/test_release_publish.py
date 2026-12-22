@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-import zipfile
 
 import build_release
 import release_publish as publisher
@@ -168,23 +167,13 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertEqual(len(hub.writes), writes)
 
     def test_receipt_describes_the_exact_package_uploaded(self):
-        manifest = build_release.release_impact(build_release.SRC)
-        with zipfile.ZipFile(self.files[0], 'a') as package:
-            package.writestr(build_release.IMPACT_MEMBER, json.dumps(manifest))
-        with patch.object(build_release, 'DIST', self.root):
-            build_release.bundle(self.files[0], '1.2.2')
         hub = GitHub()
         self.publish(hub)
         receipt = hub.records['v1.2.2']
-        self.assertEqual(receipt['impact'], manifest)
-        self.assertEqual(receipt['files'][self.files[0].name], hashlib.sha256(self.files[0].read_bytes()).hexdigest())
+        self.assertEqual(receipt['files'], {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                            for path in self.files})
 
-    def test_manual_draft_also_carries_an_installer_receipt(self):
-        manifest = build_release.release_impact(build_release.SRC)
-        with zipfile.ZipFile(self.files[0], 'a') as package:
-            package.writestr(build_release.IMPACT_MEMBER, json.dumps(manifest))
-        with patch.object(build_release, 'DIST', self.root):
-            build_release.bundle(self.files[0], '1.2.2')
+    def test_manual_draft_also_carries_a_release_receipt(self):
         dist = self.root / 'dist'
         dist.mkdir()
         for path in self.files:
@@ -194,7 +183,6 @@ class ReleasePublicationTests(unittest.TestCase):
         receipt_path = dist / shared.RECEIPT
         self.assertIn(str(receipt_path), command.call_args.args[0])
         receipt = json.loads(receipt_path.read_text())
-        self.assertEqual(receipt['impact'], manifest)
         self.assertEqual(receipt['game_version'], build_release.GAME_VERSION)
         self.assertEqual(receipt['files'][self.files[1].name], hashlib.sha256(self.files[1].read_bytes()).hexdigest())
 

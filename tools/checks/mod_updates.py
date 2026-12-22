@@ -1,4 +1,4 @@
-"""Server compatibility, version sources, garage timing and session teardown."""
+"""Server compatibility, approved versions, garage timing and session teardown."""
 from checks.common import check
 from checks.site_link import _Response, _Session, _Link, _destinations
 
@@ -23,29 +23,20 @@ def check_mod_updates_contract():
           mod_updates.read(_Response(200, {'modes': ['random']}), '1.0.0') is None)
     check('zero-padded numeric components are canonical',
           mod_updates.version('v01.002.000') == '1.2.0' and mod_updates.version('00.000.0') == '0.0.0')
-    for wg, gh, target in (('1.02.0', '1.2.0', '1.2.0'), ('1.2.0', '1.02.0', '1.02.0')):
-        padded = mod_updates.read(_response(_update(wg, gh, target)), '01.00.000')
-        check('equivalent source spellings cannot hide an update',
-              padded is not None and padded['target_version'] == '1.2.0'
-              and padded['recommended_source'] == 'wgmods')
-    for raw in (None, [], 'bad', {'target_version': '<a>evil</a>'}):
-        check('an invalid extension is harmless', mod_updates.read(_response(raw), '1.0.0') is None)
-    for wg, gh, target, source in (('1.1.0', '1.2.0', '1.2.0', 'wgmods'),
-                                    (None, '1.2.0', '1.2.0', 'github'),
-                                    ('1.10.0', None, '1.10.0', 'wgmods'),
-                                    ('1.0.0', '1.0.0', None, None)):
-        status = mod_updates.read(_response(_update(wg, gh, target)), '1.0.0')
-        check('stable sources determine target and recommended source',
-              status['target_version'] == target and status['recommended_source'] == source)
-    check('a future installed version never alerts',
-          mod_updates.read(_response(_update(target=None)), '9.0.0')['target_version'] is None)
+    padded = mod_updates.read(_response(_update(wg='v01.002.000')), '01.00.000')
+    check('the approved update version is canonical', padded['target_version'] == '1.2.0')
+    for raw in (None, [], 'bad', {}, {'wgmods_version': '<script>'}, _update(wg=None)):
+        check('an unavailable or invalid WGMods version leaves no update status',
+              mod_updates.read(_response(raw), '1.0.0') is None)
+    for installed, wg, target in (('1.0.0', '1.1.0', '1.1.0'),
+                                  ('1.0.0', '1.10.0', '1.10.0'),
+                                  ('1.0.0', '1.0.0', None),
+                                  ('9.0.0', '1.1.0', None)):
+        status = mod_updates.read(_response(_update(wg, target='9.0.0')), installed)
+        check('only the approved WGMods version determines what the garage offers',
+              status['wgmods_version'] == wg and status['target_version'] == target)
     check('unknown installed versions cannot raise an alert',
           mod_updates.read(_response(_update()), 'dev') is None)
-    check('a bogus target is refused',
-          mod_updates.read(_response(_update(target='9.0.0')), '1.0.0') is None)
-    check('markup in source versions never enters the UI',
-          '<script>' not in mod_updates.text(mod_updates.read(
-              _response(_update(wg='<script>', target='1.2.0')), '1.0.0'), '1.0.0'))
     unreadable = _Response(200)
     unreadable.body = '<html>unavailable</html>'
     check('HTML from a broken proxy cannot break linking', mod_updates.read(unreadable, '1.0.0') is None)
@@ -71,11 +62,11 @@ def check_mod_updates_contract():
     check('an older server keeps the 30-minute interval', len(session.sent) == 1)
     session.repeats[1]()
     check('an older server is still verified after 30 minutes', len(session.sent) == 2)
-    check('the response is retained for both UIs', sites.mod_update['target_version'] == '1.2.0')
+    check('the response is retained for both UIs', sites.mod_update['target_version'] == '1.1.0')
     page = template(SettingsWindow(session, sites, places).state(), _Templates)
     text = ' '.join(item.get('text', '') for item in page['column2'])
-    check('optional settings name installed and both sources with recommendation',
-          all(part in text for part in ('1.0.0', 'WGMods 1.1.0', 'GitHub 1.2.0', 'Recommended download: WGMods')))
+    check('optional settings show the installed and approved versions',
+          '1.0.0' in text and 'Update available on WGMods: 1.1.0' in text and '1.2.0' not in text)
     sites.verify()
     session.sent[-1]['answer'](_Response(200, {'modes': ['random']}))
     check('an old server still leaves the account linked', places.linked and sites.mod_update is None)
@@ -90,7 +81,7 @@ def check_mod_updates_contract():
         sites.start()
         sites._attempt._answered(_response(_update()))
         check('a fresh linking response supplies update information immediately',
-              sites.linked and sites.mod_update['target_version'] == '1.2.0')
+              sites.linked and sites.mod_update['target_version'] == '1.1.0')
     finally:
         site_link.open_url = original
 
@@ -98,21 +89,25 @@ def check_mod_updates_contract():
 def check_mod_updates_garage():
     from battle_conquest import mod_updates, site_link
     from battle_conquest.notices import Notices
-    from checks.notices import _Account, _Site, _Session, _Handlers, _with_handlers, _places
+    from checks.notices import _Account, _Site, _Session, _Handlers, _with_handlers, _places, ORIGINAL_HANDLE
 
     _with_handlers(True)
     session = _Session()
     places = _places()
     places.remember('Battle-Conquest', ['random'], 'a' * 64)
     site = _Site(places)
-    site.page = 'https://example.test/my-mod'
     site.mod_update = None
     garage = [False]
-    pushed = []
+    pushed, opened = [], []
     notices = Notices(session, site, places, _Account(), garage=lambda: garage[0],
                       push=lambda text, warning=False: pushed.append((text, warning)) or True)
-    notices.install()
+    original = site_link.open_url
+    site_link.open_url = opened.append
     try:
+        notices.install()
+        site.mod_update = mod_updates.read(_response(_update(wg='1.0.0')), '1.0.0')
+        site.changed()
+        check('a GitHub-only update never schedules a garage warning', not session.later)
         site.mod_update = mod_updates.read(_response(_update()), '1.0.0')
         site.changed()
         site.changed()
@@ -127,9 +122,11 @@ def check_mod_updates_garage():
               not pushed and len(session.later) == 1)
         notices._push = push
         session.run_later()
-        check('the deferred warning names versions and opens the update action',
+        check('the deferred warning offers only the manual WGMods action',
               len(pushed) == 1 and pushed[0][1] and '1.0.0' in pushed[0][0]
-              and 'event:' + mod_updates.ACTION in pushed[0][0])
+              and '1.1.0' in pushed[0][0] and '1.2.0' not in pushed[0][0]
+              and pushed[0][0].count('event:') == 1 and 'event:' + mod_updates.ACTION in pushed[0][0]
+              and 'Download and install manually from WGMods' in pushed[0][0] and not opened)
         site.changed()
         session.run_later()
         check('the same target is announced only once this session', len(pushed) == 1)
@@ -140,17 +137,38 @@ def check_mod_updates_garage():
         site.mod_update = mod_updates.read(_response(_update(github='1.3.0', target='1.3.0')), '1.0.0')
         site.changed()
         session.run_later()
-        check('a newer target is announced in the same session', len(pushed) == 2 and '1.3.0' in pushed[-1][0])
-        opened = []
-        original = site_link.open_url
-        site_link.open_url = opened.append
-        try:
-            _Handlers().handleAction(None, 1, 2, mod_updates.ACTION)
-            check('click opens my-mod in the external browser', opened == [site.page])
-        finally:
-            site_link.open_url = original
+        check('a newer GitHub release does not rearm the WGMods notice', len(pushed) == 1)
+        site.mod_update = mod_updates.read(_response(_update(wg='1.2.0', github='1.3.0', target='1.3.0')), '1.0.0')
+        site.changed()
+        session.run_later()
+        check('a newly approved update is announced in the same session',
+              len(pushed) == 2 and '1.2.0' in pushed[-1][0])
+        _Handlers().handleAction(None, 1, 2, mod_updates.ACTION)
+        check('the action opens the public WGMods listing in the external browser',
+              opened == ['https://wgmods.net/8053/'])
+        obsolete = 'battle_conquest.install_update.1.2.0'
+        check('an old install action is passed through to the game',
+              _Handlers().handleAction(None, 1, 2, obsolete) == 'the client handled ' + obsolete
+              and len(opened) == 1)
     finally:
         session.real.close()
+        site_link.open_url = original
+    check('closing restores the original notification handler by identity',
+          _Handlers.__dict__['handleAction'] is ORIGINAL_HANDLE)
+
+    _with_handlers(False)
+    session = _Session()
+    pushed = []
+    try:
+        Notices(session, site, places, _Account(), garage=lambda: True,
+                push=lambda text, warning=False: pushed.append(text) or True).install()
+        session.run_later()
+        check('without a notification handler, the notice gives the WGMods address and manual steps',
+              len(pushed) == 1 and 'https://wgmods.net/8053/' in pushed[0]
+              and 'install the update manually' in pushed[0] and 'event:' not in pushed[0])
+    finally:
+        session.real.close()
+        _with_handlers(True)
 
 
 def check_mod_updates_teardown():
