@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,10 @@ def main():
     try:
         with zipfile.ZipFile(package_path) as archive:
             names = archive.namelist()
+            try:
+                metadata = ET.fromstring(archive.read('meta.xml'))
+            except (KeyError, ET.ParseError):
+                raise SystemExit('package meta.xml is missing or invalid')
             stored = all(info.compress_type == zipfile.ZIP_STORED for info in archive.infolist())
             archive.extractall(workdir)
         res = os.path.join(workdir, 'res')
@@ -82,7 +87,8 @@ def main():
         check('the package is the compiled one from the package',
               os.path.dirname(battle_conquest.__file__) == os.path.join(res, 'scripts', 'client', 'battle_conquest'))
         check('the entry point started the mod', entry._loaded is battle_conquest and battle_conquest._session is not None)
-        check('the entry point carries the released version', entry.__version__ == battle_conquest.VERSION)
+        check('the entry point carries the released version',
+              entry.__version__ == battle_conquest.VERSION == metadata.findtext('version'))
         entry.fini()
         check('the entry point stops the mod', entry._loaded is None and battle_conquest._session is None)
         check('the released package restores the original result hook by identity',
