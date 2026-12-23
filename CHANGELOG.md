@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.5
+
+Testing prerelease. In-game acceptance remains pending.
+
+### Changes in this build
+
+- Retirer l’installation et le rechargement à chaud du garage et passer aux mises à jour manuelles via WGMods
+
 ## 1.3.4
 
 Testing prerelease. In-game acceptance remains pending.
