@@ -2,11 +2,17 @@
 
 ## 1.3.5
 
-Testing prerelease. In-game acceptance remains pending.
+Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
 
-### Changes in this build
+- The garage now links to [WGMods](https://wgmods.net/8053/) when a newer Wargaming-approved version is available. Updates are installed manually. The garage installer and live reload have been removed.
 
-- Retirer l’installation et le rechargement à chaud du garage et passer aux mises à jour manuelles via WGMods
+### Installation
+
+1. Close World of Tanks and remove the previous Battle-Conquest package. Keep `mods/configs/battle_conquest/` to preserve your account link and settings.
+2. Extract `battle-conquest-mod_1.3.5.zip` into the game directory. It installs the mod in `mods/2.4.2.2/` and includes OpenWG Gameface 1.2.2 in `mods/2.4.2.2/net.openwg/`. Keep one copy of each package.
+3. Start the game. The standalone `.wotmod` uses the detailed garage window if OpenWG Gameface is absent.
+
+See the [installation guide](https://github.com/Battle-Conquest/battle-conquest-mod/blob/v1.3.5/README.md#install) for account linking and setup.
 
 ## 1.3.4
 
