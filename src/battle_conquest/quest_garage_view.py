@@ -383,8 +383,9 @@ class Panel(object):
 
 def install(session, account, places, sender):
     from battle_conquest.quest_garage import Garage
+    from battle_conquest.garage_ready import DetailsReady
     panel = Panel(session)
-    garage = Garage(session, account, places, panel)
+    garage = Garage(session, account, places, panel, ready=DetailsReady(session, panel, account))
     panel.garage = garage
     garage.install(sender)
     return garage

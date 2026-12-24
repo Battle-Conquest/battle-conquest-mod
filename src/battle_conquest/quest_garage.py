@@ -181,7 +181,7 @@ class Garage(object):
         ready = visible and self.ready()
         self.expire_history()
         self.view.visible(ready and not self.unavailable and (self.data is not None or self.offline),
-                          preserve_draft=visible and not ready and not self.unavailable)
+                          preserve_draft=key is not None and not ready and not self.unavailable)
         if visible:
             self.poll()
         if visible or getattr(self.view, 'renders_unlinked', False) is True:

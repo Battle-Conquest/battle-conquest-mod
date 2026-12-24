@@ -84,6 +84,7 @@ def check_garage_ready():
             loaded[0], waiting[0] = True, False
             live = Garage(session, account, places, native, platoon=lambda: [], now=lambda: 100.0)
             live.key, live.data, live.last_poll = live.identity(), dict(snapshot), 100.0
+            check_foreground(native, live, helpers, interface, space)
             live.tick()
             native.edit()
             native.picker.entries = [{'id': 2, 'username': 'Alice'}]
@@ -121,8 +122,8 @@ def check_garage_ready():
             check('expanding resumes the retained name query', resumed == [u'Bo', u'Bo'])
             player[0] = False
             live.tick()
-            check('leaving for battle still discards the draft and query',
-                  not native.root.visible and native.editing is None and not native.picker.query)
+            check('leaving for battle suspends the same linked account draft',
+                  not native.root.visible and native.editing == '2' and native.picker.query == u'Bo')
             player[0] = True
             live.tick()
             native.edit()
@@ -210,3 +211,77 @@ def check_sender_after_capture():
 
     finally:
         module.service_hooks.account_events = previous
+
+
+def check_foreground(panel, garage, helpers, interface, space):
+    from battle_conquest.garage_ready import DetailsReady
+    from battle_conquest.runtime.session import Session
+    from battle_conquest.quest_garage_input import Input
+    session = Session(113)
+    paths = ('gui.Scaleform.lobby_entry', 'gui.impl.lobby.hangar.states',
+             'frameworks.wulf.gui_constants', 'skeletons.gui.impl')
+    packages = ('gui.impl', 'gui.impl.lobby', 'gui.impl.lobby.hangar', 'frameworks', 'frameworks.wulf')
+    previous = dict((path, sys.modules.get(path)) for path in paths + packages)
+    for name in packages:
+        package = types.ModuleType(name)
+        package.__path__ = []
+        sys.modules[name] = package
+    original, ready = helpers.dependency.instance, garage.ready
+    lobby, states, constants, impl = [types.ModuleType(path) for path in paths]
+    sys.modules.update(zip(paths, (lobby, states, constants, impl)))
+    states.DefaultHangarState = type('DefaultHangarState', (object,), {})
+    states.LegacyHangarState = type('LegacyHangarState', (object,), {})
+    states.HangarState = type('HangarState', (object,), {})
+    machine = type('Machine', (object,), {'onVisibleRouteChanged': _Event()})()
+    machine.visibleState = states.DefaultHangarState()
+    lobby.getLobbyStateMachine = lambda: machine
+    constants.ShowingStatus = type('Status', (object,), {'HIDDEN': 0})
+    constants.WindowLayer = type('Layer', (object,), {'WINDOW': 7, 'FULLSCREEN_WINDOW': 8, 'TOP_WINDOW': 10})
+    modal = type('Dialog', (object,), {'showingStatus': 0, 'layer': 7, 'isModal': lambda self: True})()
+    windows = type('Windows', (object,), {'onWindowShowingStatusChanged': _Event(),
+                   'findWindows': lambda self, function: filter(function, [modal])})()
+    impl.IGuiLoader = type('Loader', (object,), {'windowsManager': windows})
+    helpers.dependency.instance = staticmethod(lambda cls: space if cls is interface.IHangarSpace else impl.IGuiLoader())
+    garage.account.live_account = garage.account.account
+    garage.ready = DetailsReady(session, panel, garage.account)
+    try:
+        garage.tick()
+        panel.edit()
+        panel.picker.query = 'Ab'
+        panel.drag = panel.scroller.drag = panel.pressed = object()
+        machine.visibleState = type('Loadout', (states.HangarState,), {})()
+        machine.onVisibleRouteChanged.fire()
+        check('navigation immediately hides details even with a loaded hangar behind the screen',
+              not panel.root.visible and not panel.drag and not panel.scroller.drag and not panel.pressed
+              and panel.picker.query == 'Ab' and not Input(session, panel).active())
+        garage.tick()
+        machine.visibleState = None
+        garage.tick()
+        check('unknown lobby routes fail closed', not panel.root.visible)
+        machine.visibleState = states.LegacyHangarState()
+        garage.tick()
+        check('the main hangar restores the suspended editor without Gameface',
+              panel.root.visible and panel.picker.query == 'Ab')
+        modal.showingStatus = 1
+        windows.onWindowShowingStatusChanged.fire()
+        check('a modal hides the native panel without a route change', not panel.root.visible)
+        modal.showingStatus = 0
+        garage.account.live_account = '500999999'
+        garage.tick()
+        check('a new live login never sees the previous account before its poll', not panel.root.visible)
+        garage.account.live_account = garage.account.account
+        garage.tick()
+        check('repeated visibility checks share one listener per event',
+              len(machine.onVisibleRouteChanged.handlers) == len(windows.onWindowShowingStatusChanged.handlers) == 1)
+        panel.cancel_edit()
+    finally:
+        session.close()
+        garage.ready = ready
+        helpers.dependency.instance = staticmethod(original)
+        for path, module in previous.items():
+            if module is None:
+                sys.modules.pop(path, None)
+            else:
+                sys.modules[path] = module
+    check('reload detaches both foreground listeners',
+          not machine.onVisibleRouteChanged.handlers and not windows.onWindowShowingStatusChanged.handlers)

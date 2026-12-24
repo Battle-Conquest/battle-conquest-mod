@@ -136,6 +136,13 @@ def check_garage_fallback_startup():
 
 
 def check_garage_fallback_transitions():
+    with garage_display() as client:
+        client.display.bridge = None
+        client.draw()
+        client.garage.ready = lambda: False
+        client.display.render(client.garage)
+        check('a late response cannot restore fallback on another screen',
+              not client.display.panel.shown and client.display.started is None)
     for condition in ('ready', 'in_garage'):
         with garage_display() as client:
             client.advance(25)
