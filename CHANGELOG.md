@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.6
+
+Testing prerelease. In-game acceptance remains pending.
+
+### Changes in this build
+
+- Ignorer les changements hors paquet dans les propositions de prérelease
+- Repenser la fenêtre Détails et la limiter au garage
+
 ## 1.3.5
 
 Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
