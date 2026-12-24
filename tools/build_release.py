@@ -49,6 +49,8 @@ DIST = REPO / 'dist'
 MOD_ID = 'eu.battle-conquest'
 ARCHIVE = 'battle-conquest-mod'
 GAMEFACE = REPO / 'vendor' / 'openwg'
+GAMEFACE_PACKAGE = 'net.openwg.gameface_*.wotmod'
+GAMEFACE_LICENSE = 'LICENSE-gameface'
 
 # Older plans predate the WoT target. Keep their original folder without
 # rewriting the merged plan, whose digest identifies the published build.
@@ -65,8 +67,20 @@ DESCRIPTION = 'Sends your battles to Battle-Conquest, for the tournaments and qu
 
 # Never shipped: a developer's own settings, compiled leftovers.
 EXCLUDED = {'local_settings.py'}
+PACKAGE_IGNORED = ('*.pyc', '*.pyo', '__pycache__', *EXCLUDED)
 
 VERSION = re.compile(r'^\d+\.\d+\.\d+$')
+
+
+def release_input_paths() -> list[str]:
+    """Git pathspecs for the tracked inputs included in the release archives."""
+    package = SRC.relative_to(REPO).as_posix()
+    openwg = GAMEFACE.relative_to(REPO).as_posix()
+    # copytree ignores matching files and whole directories at any depth.
+    excluded = [f':(glob,exclude){package}/**/{pattern}{suffix}'
+                for pattern in PACKAGE_IGNORED for suffix in ('', '/**')]
+    return [package, RES.relative_to(REPO).as_posix(), ENTRY.relative_to(REPO).as_posix(),
+            f':(glob){openwg}/{GAMEFACE_PACKAGE}', f'{openwg}/{GAMEFACE_LICENSE}', *excluded]
 
 
 def python27(given: str | None) -> list[str]:
@@ -80,7 +94,7 @@ def python27(given: str | None) -> list[str]:
 def stage_package(stage: Path, version: str) -> Path:
     """The package's sources in a scratch tree, with the release's version in it."""
     package = stage / 'battle_conquest'
-    shutil.copytree(SRC, package, ignore=shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__', *EXCLUDED))
+    shutil.copytree(SRC, package, ignore=shutil.ignore_patterns(*PACKAGE_IGNORED))
     init = package / '__init__.py'
     text = init.read_text(encoding='utf-8')
     text, count = re.subn(r"^VERSION = '[^']*'$", f"VERSION = '{version}'", text, flags=re.M)
@@ -167,13 +181,13 @@ def main() -> None:
 def bundle(package: Path, version: str) -> None:
     """The zip a player unzips into the game folder, laid out as that folder."""
     target = DIST / f'{ARCHIVE}_{version}.zip'
-    dependencies = sorted(GAMEFACE.glob('net.openwg.gameface_*.wotmod'))
+    dependencies = sorted(GAMEFACE.glob(GAMEFACE_PACKAGE))
     if len(dependencies) != 1:
         raise SystemExit('expected exactly one pinned openwg_gameface package')
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.write(package, f'mods/{GAME_VERSION}/{package.name}')
         archive.write(dependencies[0], f'mods/{GAME_VERSION}/net.openwg/{dependencies[0].name}')
-        archive.write(GAMEFACE / 'LICENSE-gameface', 'LICENSE-openwg-gameface.txt')
+        archive.write(GAMEFACE / GAMEFACE_LICENSE, 'LICENSE-openwg-gameface.txt')
     checksum = check_bundle(target, package, GAME_VERSION)
     print(f'wrote {target} ({target.stat().st_size / 1024:.0f} KB)')
     print(f'complete installation verified; WGMods submission ZIP SHA-256: {checksum}')

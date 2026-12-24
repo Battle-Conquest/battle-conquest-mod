@@ -4,8 +4,8 @@ import base64
 import json
 import os
 
-from build_release import GAME_VERSION
-from client_watch import newer_target
+from build_release import GAME_VERSION, release_input_paths
+from client_watch import fetch, newer_target, shipped_version
 from release import SUBJECT, TOLD
 from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, game_number, notes,
                            pending, refreshes_prerelease, releases, requested_version, run, validate)
@@ -15,7 +15,7 @@ START = "<!-- mod-release:start -->"
 END = "<!-- mod-release:end -->"
 
 
-def proposal(published, git=run, prerelease_version=None, game_version=GAME_VERSION):
+def proposal(published, git=run, prerelease_version=None, game_version=GAME_VERSION, replacing_pending=False):
     baseline, version = choose(published, prerelease_version)
     source = git(["git", "rev-parse", "HEAD"])
     base = git(["git", "rev-parse", baseline["tag_name"] + "^{commit}"])
@@ -34,8 +34,16 @@ def proposal(published, git=run, prerelease_version=None, game_version=GAME_VERS
                                    ":(exclude)CHANGELOG.md", ":(exclude)" + PLAN]) for candidate in history)
         if not integrated:
             raise ValueError("merge the published release's source changes into main before refreshing it")
-    if game_version == GAME_VERSION and not git(["git", "diff", "--name-only", base, source]):
-        return None
+    if game_version == GAME_VERSION:
+        # Treat both sides of a rename as independent package inputs.
+        changes = git(["git", "diff", "--name-only", "--no-renames", base, source, "--", *release_input_paths()])
+        if not changes:
+            if not replacing_pending:
+                return None
+            # A merged plan can set GAME_VERSION before its archive ships.
+            shipped = shipped_version(REPOSITORY, baseline, fetch)
+            if game_number(game_version) <= game_number(shipped):
+                return None
     if baseline["tag_name"] != "v" + version and any(item["tag_name"] == "v" + version for item in published):
         raise ValueError("the next version already exists; finish or remove its draft first")
     plan = dict(version=version, prerelease=True, source=source, game_version=game_version,
@@ -156,7 +164,8 @@ def main():
         raise ValueError("release automation is disabled outside the official repository")
     published = releases(repo)
     pending_version = None
-    if pending(repo, published):
+    replacing_pending = pending(repo, published)
+    if replacing_pending:
         if not args.replace_pending:
             if args.prerelease:
                 raise ValueError("finish or replace the pending release plan before proposing a prerelease")
@@ -183,7 +192,8 @@ def main():
         if target is None:
             print("No newer WoT folder to propose.")
             return
-    plan = proposal(published, prerelease_version=version, game_version=target)
+    plan = proposal(published, prerelease_version=version, game_version=target,
+                    replacing_pending=replacing_pending)
     if plan is None:
         print("No changes since the published build.")
         return

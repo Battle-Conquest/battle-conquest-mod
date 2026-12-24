@@ -160,6 +160,11 @@ indiquer cette limite sans prétendre avoir validé les logs ou le rendu.
 - Les PR ordinaires ne changent pas de version. Sur `main`, le workflow
   maintient une seule PR `release/next` avec `.github/release-plan.json` et
   `CHANGELOG.md`. Sa fusion manuelle déclenche la publication d'une prérelease.
+  La proposition compare le tag de référence à `HEAD` sur les chemins livrés
+  de `src/battle_conquest/` et `res/`, l'entrée publiée et OpenWG avec sa
+  licence. À cible WoT inchangée, les changements limités à la documentation,
+  aux tests, à l'automatisation ou aux fichiers exclus du paquet ne
+  déclenchent ni proposition ni actualisation.
 - Une prérelease active conserve son numéro. En son absence, la nouvelle
   prérelease reprend le numéro de la dernière stable avec un incrément patch,
   même pour une fonctionnalité.

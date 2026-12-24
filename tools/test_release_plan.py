@@ -1,6 +1,7 @@
 """Offline decisions, release notes and PR lifecycle, including real Git refs."""
 import base64
 import copy
+from functools import partial
 import json
 from pathlib import Path
 import subprocess
@@ -11,7 +12,6 @@ from unittest.mock import Mock, patch
 import release_pr as proposer
 import release_state as shared
 from build_release import GAME_VERSION
-from release_publish import validate_checkout
 
 
 SOURCE, BASE, COMMIT = "a" * 40, "b" * 40, "c" * 40
@@ -124,7 +124,8 @@ class ReleaseDecisionTests(unittest.TestCase):
             proposer.main()
         sync.assert_not_called()
         git.assert_not_called()
-        proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=GAME_VERSION)
+        proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=GAME_VERSION,
+                                         replacing_pending=False)
 
     def test_legacy_stable_plan_checks_receipt_and_guides_replacement_when_incomplete(self):
         plan = dict(planned(), prerelease=False)
@@ -194,7 +195,8 @@ class ReleaseDecisionTests(unittest.TestCase):
                     patch.object(proposer, "proposal", return_value=None) as proposal, \
                     patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
                 proposer.main()
-            proposal.assert_called_once_with(published, prerelease_version="1.4.0", game_version=GAME_VERSION)
+            proposal.assert_called_once_with(published, prerelease_version="1.4.0", game_version=GAME_VERSION,
+                                             replacing_pending=True)
 
     def test_explicit_prerelease_request_fails_when_a_previous_plan_blocks_it(self):
         with patch.object(proposer, "releases", return_value=[released()]), \
@@ -259,7 +261,7 @@ class ReleaseNotesTests(unittest.TestCase):
             proposer.body(planned(), before.replace(proposer.END, "broken"))
 
 
-class GitReleasePRTests(unittest.TestCase):
+class ReleasePRRepository:
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -271,7 +273,7 @@ class GitReleasePRTests(unittest.TestCase):
         self.git(["git", "config", "user.name", "Test"])
         self.git(["git", "config", "user.email", "test@example.invalid"])
         (self.repo / "CHANGELOG.md").write_text("# Changelog\n\n## 1.2.1\n\nOld notes.\n")
-        self.commit("initial")
+        self.commit("initial", {".github/workflows/release-pr.yml": "fixture"})
         self.git(["git", "tag", "v1.2.1"])
         self.git(["git", "remote", "add", "origin", str(self.root / "remote")])
         self.git(["git", "push", "origin", "main", "--tags"])
@@ -280,14 +282,17 @@ class GitReleasePRTests(unittest.TestCase):
     def git(self, arguments):
         return shared.run(arguments, cwd=self.repo)
 
-    def commit(self, message):
-        paths = ["CHANGELOG.md"]
-        if message not in {"initial", "release proposal"}:
-            (self.repo / "feature.txt").write_text(message)
-            paths.append("feature.txt")
+    def commit(self, message, files=None):
+        if files is None:
+            files = {"src/battle_conquest/feature.py": message}
+        paths = {"CHANGELOG.md", *files}
+        for filename, contents in files.items():
+            path = self.repo / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(contents)
         if (self.repo / shared.PLAN).exists():
-            paths.append(shared.PLAN)
-        self.git(["git", "add", "--", *paths])
+            paths.add(shared.PLAN)
+        self.git(["git", "add", "--force", "--", *sorted(paths)])
         self.git(["git", "commit", "--allow-empty", "-m", message])
 
     def request(self, arguments, payload=None):
@@ -300,13 +305,28 @@ class GitReleasePRTests(unittest.TestCase):
             self.prs[0].update(payload)
         return self.prs[0]
 
+    def propose_main(self, items, previous=None, *options, is_pending=False):
+        with patch.object(proposer, "REPO", self.repo), \
+                patch.object(proposer, "run", wraps=self.git) as git, \
+                patch.object(proposer, "releases", return_value=items), \
+                patch.object(proposer, "pending", return_value=is_pending), \
+                patch.object(proposer, "open_plan", return_value=previous), \
+                patch.object(proposer, "proposal", side_effect=partial(proposer.proposal, git=git)), \
+                patch.object(proposer, "sync", side_effect=partial(proposer.sync, request=self.request, git=git)), \
+                patch.dict("os.environ", {"GH_REPO": shared.REPOSITORY}), \
+                patch("sys.argv", ["release_pr.py", *options]):
+            proposer.main()
+        return [call.args[0][:2] for call in git.call_args_list]
+
+
+class GitReleasePRTests(ReleasePRRepository, unittest.TestCase):
     def prepare(self, prerelease_version=None):
         plan = proposer.proposal([released()], self.git, prerelease_version)
         text = proposer.changelog((self.repo / "CHANGELOG.md").read_text(), plan, ["fix(#47): improve capture"])
         (self.repo / "CHANGELOG.md").write_text(text)
         (self.repo / ".github").mkdir(exist_ok=True)
         (self.repo / shared.PLAN).write_text(json.dumps(plan))
-        self.commit("release proposal")
+        self.commit("release proposal", {})
         return plan
 
     def test_unchanged_main_does_not_propose_release(self):
@@ -332,9 +352,15 @@ class GitReleasePRTests(unittest.TestCase):
         proposer.sync("owner/repo", self.prepare(), self.request, self.git)
         self.prs[0]["body"] += "\n- [x] Tested\nMy note"
         self.git(["git", "switch", "--detach", source])
-        self.commit("fix(#2): next fix")
+        self.commit("fix(#2): next fix", {"src/battle_conquest/feature.py": "next fix", "README.md": "details"})
+        self.commit("docs: add installation notes", {"RELEASING.md": "More details."})
+        current = self.git(["git", "rev-parse", "HEAD"])
         self.git(["git", "push", "origin", "HEAD:main"])
-        proposer.sync("owner/repo", self.prepare(), self.request, self.git)
+        plan = self.prepare()
+        self.assertEqual(plan["source"], current)
+        self.assertEqual(plan["version"], "1.2.2")
+        proposer.sync("owner/repo", plan, self.request, self.git)
+        proposer.sync("owner/repo", plan, self.request, self.git)
         self.assertEqual(len(self.prs), 1)
         self.assertEqual(len(self.writes), 2)
         self.assertTrue(self.prs[0]["body"].endswith("\n- [x] Tested\nMy note"))
@@ -380,52 +406,6 @@ class GitReleasePRTests(unittest.TestCase):
         self.commit("fix(#1): mod change")
         plan = proposer.proposal([released()], self.git, prerelease_version="1.2.2")
         self.assertEqual(shared.requested_version(plan), "1.2.2")
-
-    def test_manual_tag_on_squashed_notes_branch_can_be_refreshed(self):
-        base = self.git(["git", "rev-parse", "HEAD"])
-        self.git(["git", "switch", "--detach", base])
-        (self.repo / "CHANGELOG.md").write_text("# Changelog\n\n## 1.2.2\n\nTesting notes.\n")
-        self.commit("release proposal")
-        self.git(["git", "tag", "v1.2.2"])
-        self.git(["git", "switch", "main"])
-        self.commit("fix(#3): a later source fix")
-        plan = proposer.proposal([released("v1.2.2", testing=True)], self.git)
-        self.assertEqual((plan["version"], plan["prerelease"]), ("1.2.2", True))
-
-    def test_manual_tag_with_code_not_on_main_cannot_lose_that_code(self):
-        base = self.git(["git", "rev-parse", "HEAD"])
-        self.git(["git", "switch", "--detach", base])
-        self.commit("feat(#3): unmerged feature")
-        self.git(["git", "tag", "v1.2.2"])
-        self.git(["git", "switch", "main"])
-        self.commit("fix(#4): unrelated main fix")
-        with self.assertRaisesRegex(ValueError, "source changes into main"):
-            proposer.proposal([released("v1.2.2", testing=True)], self.git)
-
-    def test_squashed_release_source_commits_already_on_main_do_not_block_refresh(self):
-        self.git(["git", "switch", "-c", "manual-release"])
-        self.commit("feat(#3): first source change")
-        self.commit("fix(#4): second source change")
-        self.git(["git", "tag", "v1.2.2"])
-        self.git(["git", "switch", "main"])
-        self.git(["git", "merge", "--squash", "manual-release"])
-        self.git(["git", "commit", "-m", "feat(#3): integrate both source changes"])
-        self.commit("fix(#5): later mod fix")
-        plan = proposer.proposal([released("v1.2.2", testing=True)], self.git)
-        self.assertEqual((plan["version"], plan["prerelease"]), ("1.2.2", True))
-
-    def test_publication_accepts_a_merged_plan_and_refuses_an_unmerged_one(self):
-        self.commit("fix(#1): mod change")
-        self.git(["git", "push", "origin", "main"])
-        plan = self.prepare()
-        with self.assertRaises(RuntimeError):
-            validate_checkout(plan, self.git)
-        self.git(["git", "push", "origin", "HEAD:main"])
-        self.assertEqual(validate_checkout(plan, self.git), self.git(["git", "rev-parse", "HEAD"]))
-        self.commit("fix(#2): source changed during review")
-        self.git(["git", "push", "origin", "HEAD:main"])
-        with self.assertRaisesRegex(ValueError, "stale"):
-            validate_checkout(plan, self.git)
 
 
 if __name__ == "__main__":
