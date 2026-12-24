@@ -1,10 +1,10 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "prerelease": true,
-  "source": "4041b0bd6789f7d72b2677e9a90f17486f053f34",
+  "source": "49948f1e9ecd549a67de6d1565a1ad9f7de3000d",
   "game_version": "2.4.2.2",
-  "base_tag": "v1.3.4",
-  "release_id": 489296438,
-  "base_ref": "de877752b22f815fe88393477eb7be093e64d596",
+  "base_tag": "v1.3.5",
+  "release_id": 494498581,
+  "base_ref": "be2c273c1afd8e16eb7052b161c0e63f6061edc8",
   "automatic_version": true
 }
