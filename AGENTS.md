@@ -182,3 +182,22 @@ indiquer cette limite sans prétendre avoir validé les logs ou le rendu.
 - Garder les fichiers sous environ 400 lignes ; séparer les responsabilités
   plutôt qu'ajouter des commentaires séparateurs. Les commentaires expliquent
   les raisons et les alternatives réellement essayées, sans raconter le diff.
+
+## Contrôle avant fusion
+
+- Exécuter le skill `$ready-to-merge` uniquement sur demande explicite pour
+  la PR concernée. Appliquer les vérifications locales ci-dessus. La
+  consultation de la CI et la fusion restent manuelles.
+- Pour une PR ordinaire, vérifier que le titre prévu pour le commit de fusion
+  décrit le changement livré. Le workflow s'en sert pour proposer les notes.
+- Pour la PR `release/next`, après synchronisation et avant le dernier push
+  et la demande de CI, relire `.github/release-plan.json` et les changements
+  livrés depuis le tag de référence. Actualiser la section de la version dans
+  `CHANGELOG.md` en anglais pour les joueurs. Remplacer les titres de commits
+  générés par les fonctionnalités, corrections et consignes applicables.
+  Vérifier la cible WoT du plan et, pour une actualisation, conserver les
+  notes de la prérelease active qui s'appliquent encore et rappeler de
+  télécharger à nouveau le ZIP. GitHub publie cette section du changelog
+  comme description de la prérelease. Commettre la mise à jour sur
+  `release/next` en préservant les sections des autres versions. Suivre
+  [la procédure de release](RELEASING.md#relire-tester-et-fusionner).
