@@ -11,6 +11,7 @@ import zipfile
 import build_release
 import client_watch as watch
 import release_pr as proposer
+import release_publish as publisher
 import release_state as shared
 from test_release_plan import ReleasePRRepository, planned, released
 
@@ -130,7 +131,8 @@ class WoTProposalTests(unittest.TestCase):
             check.assert_not_called()
             proposer.main()
             check.assert_called_once_with(shared.REPOSITORY, items[1], build_release.GAME_VERSION)
-            proposal.assert_called_once_with(items, prerelease_version=None, game_version=self.target)
+            proposal.assert_called_once_with(items, prerelease_version=None, game_version=self.target,
+                                             replacing_pending=False)
             sync.assert_not_called()
 
     def test_wot_only_change_proposes_patch_or_refresh_even_without_git_diff(self):
@@ -164,7 +166,8 @@ class WoTProposalTests(unittest.TestCase):
             proposal.assert_not_called()
             with patch("sys.argv", ["release_pr.py"]):
                 proposer.main()
-            proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=self.target)
+            proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=self.target,
+                                             replacing_pending=False)
             check.assert_called_once()
             sync.assert_not_called()
 
@@ -189,6 +192,57 @@ class WoTProposalTests(unittest.TestCase):
 
 
 class GitWoTProposalTests(ReleasePRRepository, unittest.TestCase):
+    def test_replace_stale_wot_only_plan_keeps_its_unpublished_target(self):
+        published_version = build_release.GAME_VERSION
+        prefix, patch_number = published_version.rsplit(".", 1)
+        target = f"{prefix}.{int(patch_number) + 1}"
+        stable, old = self.merge_stale_plan(target)
+        source = self.git(["git", "rev-parse", "HEAD"])
+
+        with patch.object(proposer, "GAME_VERSION", target), \
+                patch.object(proposer, "fetch", return_value=self.stable_bundle(published_version)) as fetch:
+            self.propose_main([stable], is_pending=True)
+            fetch.assert_not_called()
+            self.assertEqual(self.writes, [])
+            self.propose_main([stable], None, "--replace-pending", is_pending=True)
+        fetch.assert_called_once_with(f"https://github.com/{shared.REPOSITORY}/releases/download/"
+                                      "v1.2.2/battle-conquest-mod_1.2.2.zip")
+        self.assertEqual(json.loads((self.repo / shared.PLAN).read_text()), dict(old, source=source))
+        self.assertEqual(len(self.writes), 1)
+        self.assertIn("POST", self.writes[0][0])
+
+    def test_replace_stale_plan_without_shipped_changes_or_a_new_target_skips_build(self):
+        version = build_release.GAME_VERSION
+        stable, old = self.merge_stale_plan(version)
+
+        with patch.object(proposer, "fetch", side_effect=[b"broken", self.stable_bundle(version)]):
+            with self.assertRaises(zipfile.BadZipFile):
+                self.propose_main([stable], None, "--replace-pending", is_pending=True)
+            self.propose_main([stable], None, "--replace-pending", is_pending=True)
+        self.assertEqual(json.loads((self.repo / shared.PLAN).read_text()), old)
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.git(["git", "ls-remote", "origin", "refs/heads/release/next"]), "")
+
+    def stable_bundle(self, version):
+        return archive(f"mods/{version}/eu.battle-conquest_1.2.2.wotmod",
+                       f"mods/{version}/net.openwg/net.openwg.gameface_1.2.2.wotmod",
+                       "LICENSE-openwg-gameface.txt")
+
+    def merge_stale_plan(self, target):
+        stable = released("v1.2.2", identity=2)
+        stable["assets"] = [dict(name="battle-conquest-mod_1.2.2.zip")]
+        base = self.git(["git", "rev-parse", "HEAD"])
+        self.git(["git", "tag", "v1.2.2"])
+        old = dict(version="1.2.3", prerelease=True, source=base, base_tag=stable["tag_name"],
+                   base_ref=base, release_id=stable["id"], game_version=target, automatic_version=True)
+        self.commit("docs: change main after the proposal", {"README.md": "More details."})
+        self.commit("chore: merge the stale plan", {shared.PLAN: json.dumps(old)})
+        self.git(["git", "push", "origin", "main"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            publisher.validate_checkout(old, self.git)
+        self.git(["git", "switch", "--detach", "main"])
+        return stable, old
+
     def test_wot_only_patch_ignores_docs_and_survives_the_next_push(self):
         self.check_wot_with_ignored_changes([released()])
 

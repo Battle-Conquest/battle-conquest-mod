@@ -236,6 +236,8 @@ de préparer une prérelease.
 La reprise d'un plan obsolète conserve le numéro choisi via
 `prerelease_version`. Un numéro patch choisi automatiquement est recalculé
 si la version stable de départ a changé.
+Si l'écart de paquet est vide, la reprise vérifie dans le ZIP de la release
+de référence que le dossier WoT du plan est encore à livrer.
 Pendant qu'un plan est en attente de publication, une nouvelle demande explicite
 de prérelease doit être relancée après résolution du plan en cours.
 

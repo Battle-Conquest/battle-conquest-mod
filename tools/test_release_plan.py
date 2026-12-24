@@ -124,7 +124,8 @@ class ReleaseDecisionTests(unittest.TestCase):
             proposer.main()
         sync.assert_not_called()
         git.assert_not_called()
-        proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=GAME_VERSION)
+        proposal.assert_called_once_with([released()], prerelease_version="1.4.0", game_version=GAME_VERSION,
+                                         replacing_pending=False)
 
     def test_legacy_stable_plan_checks_receipt_and_guides_replacement_when_incomplete(self):
         plan = dict(planned(), prerelease=False)
@@ -194,7 +195,8 @@ class ReleaseDecisionTests(unittest.TestCase):
                     patch.object(proposer, "proposal", return_value=None) as proposal, \
                     patch("sys.argv", ["release_pr.py", "--dry-run", "--replace-pending"]):
                 proposer.main()
-            proposal.assert_called_once_with(published, prerelease_version="1.4.0", game_version=GAME_VERSION)
+            proposal.assert_called_once_with(published, prerelease_version="1.4.0", game_version=GAME_VERSION,
+                                             replacing_pending=True)
 
     def test_explicit_prerelease_request_fails_when_a_previous_plan_blocks_it(self):
         with patch.object(proposer, "releases", return_value=[released()]), \
@@ -303,11 +305,11 @@ class ReleasePRRepository:
             self.prs[0].update(payload)
         return self.prs[0]
 
-    def propose_main(self, items, previous=None, *options):
+    def propose_main(self, items, previous=None, *options, is_pending=False):
         with patch.object(proposer, "REPO", self.repo), \
                 patch.object(proposer, "run", wraps=self.git) as git, \
                 patch.object(proposer, "releases", return_value=items), \
-                patch.object(proposer, "pending", return_value=False), \
+                patch.object(proposer, "pending", return_value=is_pending), \
                 patch.object(proposer, "open_plan", return_value=previous), \
                 patch.object(proposer, "proposal", side_effect=partial(proposer.proposal, git=git)), \
                 patch.object(proposer, "sync", side_effect=partial(proposer.sync, request=self.request, git=git)), \
