@@ -1,6 +1,18 @@
 # -*- coding: utf-8 -*-
 """French UI catalogue; English source messages are the fallback catalogue."""
 MESSAGES = {
+    u'My official progress': u'Ma progression officielle',
+    u'%s pending': u'%s en attente',
+    u'%s left': u'Reste %s',
+    u'Reached': u'Atteint',
+    u'Selected': u'Sélectionné',
+    u'Player / battles': u'Joueur / batailles',
+    u'Awaiting confirmation': u'En attente de confirmation',
+    u'Active challenge': u'Défi en cours',
+    u'Active quest': u'Quête en cours',
+    u'Manage': u'Gérer',
+    u'Criterion %s / %s  >': u'Critère %s / %s  >',
+    u'Last battle': u'Dernière bataille',
     u"Unlimited": u"Sans limite",
     u"Scheduled": u"Programmé",
     u"Registration open": u"Inscriptions ouvertes",
@@ -25,6 +37,7 @@ MESSAGES = {
     u"Match": u"Match",
     u"Qualification": u"Qualification",
     u"In progress": u"En cours",
+    u"Waiting": u"En attente",
     u"Choose an objective": u"Choisir un objectif",
     u"Map": u"Carte",
     u"Tournaments": u"Tournois",

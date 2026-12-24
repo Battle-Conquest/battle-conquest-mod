@@ -11,7 +11,7 @@ from checks.report_sender import _Session, _Response
 
 def check_quest_garage():
     from battle_conquest.quest_garage import Garage
-    from battle_conquest.quest_garage_view import lines, metric_value
+    from battle_conquest.quest_garage_text import lines, metric_value
     from battle_conquest.destinations import Destination, battles_url
 
     class View(object):
@@ -284,7 +284,7 @@ def check_quest_garage_panel():
             panel.picker.cancel()
             garage.offline = True
             panel.render(garage)
-            check('editing keeps network failures visible', 'Offline' in panel.subtitle.text and panel.input_box.visible)
+            check('editing keeps network failures visible', 'Offline' in panel.footer.text and panel.input_box.visible)
             garage.offline = False
             panel.handleKeyEvent(enter)
             check('Enter while a poll is in flight retains the pending input', panel.editing == '4')
@@ -292,8 +292,26 @@ def check_quest_garage_panel():
             panel.handleKeyEvent(enter)
             request = session.sent.pop(0)
             check('manual edits keep the version observed at the start of editing', request['body']['version'] == 1)
+            garage.feedback = type('Feedback', (object,), {
+                'snapshot': lambda self: {'stage': 'rejected'}, 'arena': lambda self: None})()
             request['answer'](_Response(409, {'error': 'conflict'}))
-            check('polling cannot hide a conflicting manual edit', garage.conflict)
+            check('a configuration error and a rejected battle share the editor footer',
+                  panel.input_box.visible and 'Reload' in panel.footer.text
+                  and 'Battle rejected' in u' '.join(panel.footer.text.split()))
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(503))
+            check('a failed poll keeps both alerts visible alongside the offline status',
+                  all(value in u' '.join(panel.footer.text.split()) for value in ('Offline', 'Reload', 'Battle rejected')))
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(422))
+            check('a rejected poll cannot replace conflict recovery instructions or battle feedback',
+                  garage.conflict and 'Reload' in panel.footer.text
+                  and 'Battle rejected' in u' '.join(panel.footer.text.split()))
+            garage.feedback = None
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(200, newer))
+            check('polling cannot hide a conflicting manual edit',
+                  garage.conflict and 'Reload' in panel.footer.text and id(panel.buttons[0]) in panel.disabled)
             panel.reload()
             session.sent.pop(0)['answer'](_Response(200, newer))
             check('explicit Reload discards the old draft and accepts fresh settings', panel.editing is None and garage.data['config']['version'] == 2)

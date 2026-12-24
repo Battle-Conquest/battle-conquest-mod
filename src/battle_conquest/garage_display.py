@@ -5,7 +5,7 @@ import uuid
 
 from battle_conquest import config, tournament_tracking
 from battle_conquest.display_preferences import Preferences
-from battle_conquest.garage_ready import garage_ready
+from battle_conquest.garage_ready import DetailsReady, garage_ready
 from battle_conquest.i18n import locale, tr
 from battle_conquest.notices import link_info
 from battle_conquest.quest_garage_text import metric_value, pending_values, progress_text, show_estimate, status_line
@@ -65,6 +65,8 @@ class Displays(object):
         elif name == 'widget' and value is True and previous is False:
             dismissed = False
         self.preferences.set(self.account_id(), name, value, fallback_dismissed=dismissed)
+        if dismissed:
+            self.panel.visible(False)
         if self.garage is not None:
             self.garage.tick()
 
@@ -102,7 +104,8 @@ class Displays(object):
         if ready and self.account_id() not in self.restore_scopes:
             self.restore_scopes.add(self.account_id())
             self.restore_notice()
-        fallback = self.fallback(ready)
+        foreground = ready and garage.ready()
+        fallback = self.fallback(foreground)
         if fallback and key not in self.notified:
             self.notified.add(key)
             _logger.warning('garage fallback: installed=%s, acknowledged=%s',
@@ -110,8 +113,10 @@ class Displays(object):
                             bool(self.bridge and self.bridge.last_scope == self.scope))
             from battle_conquest.notices import push
             push(tr('Battle-Conquest: integrated card unavailable; using the detailed window.'), warning=True)
-        self.panel.visible(self.allowed and (self.switches()['details'] or fallback),
-                           preserve_draft=self.preserve_draft)
+        # A reply can render between the route change and the next tick.
+        # Automatic fallback dismissal on card recovery is not a user close.
+        self.panel.visible(foreground and self.allowed and (self.switches()['details'] or fallback),
+                           preserve_draft=self.preserve_draft or self.allowed)
         self.panel.render(garage)
         if self.bridge is not None:
             self.bridge.publish(self.snapshot(ready))
@@ -209,7 +214,7 @@ def install(session, account, places, sender, site, input_blocked=None):
     from battle_conquest.hangar_inject import Bridge
     displays.bridge = Bridge(session)
     displays.bridge.install()
-    garage = Garage(session, account, places, displays)
+    garage = Garage(session, account, places, displays, ready=DetailsReady(session, displays.panel, account))
     displays.panel.garage = garage
     garage.install(sender)
     session.repeat(2.0, displays.bridge.refresh)

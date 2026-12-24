@@ -12,7 +12,7 @@ from checks.settings_window import _Templates
 
 
 def check_i18n():
-    from battle_conquest import i18n, settings_window, notices, mod_updates
+    from battle_conquest import i18n, settings_window, notices, mod_updates, quest_garage_selector
     from battle_conquest.destinations import Destination, battles_url
     from battle_conquest.quest_garage import Garage
     from battle_conquest.quest_garage_view import Panel
@@ -57,16 +57,29 @@ def check_i18n():
             return result
         check('a garage refresh adopts the authenticated site language without relinking', i18n.locale() == 'fr')
         check('French captions, source labels and server criterion names render in the native window',
-              panel.button_labels[0].text == u'Quête suivante' and panel.fold_label.text == u'Replier'
-              and u'Battle-Conquest' in texts(panel.content.node) and u'3 batailles' in texts(panel.content.node)
-              and u'Dégâts infligés: 350 (+45) / 1 000' in texts(panel.content.node)
-              and u'Clôturé - réception des derniers résultats' in texts(panel.content.node))
-        check('quest titles and usernames are never translated as interface messages',
-              'Reload' in texts(panel.content.node) and 'Save' in texts(panel.content.node))
+              panel.button_labels[3].text == u'Actualiser' and panel.fold_label.text == u'Replier'
+              and u'Ma progression officielle' in texts(panel.content.node) and u'3 batailles' in texts(panel.content.node)
+              and u'Dégâts infligés' in texts(panel.content.node) and u'350 / 1 000' in texts(panel.content.node)
+              and u'+45 en attente' in texts(panel.content.node) and u'Reste 650' in texts(panel.content.node)
+              and u'Clôturé - réception des derniers résultats' in panel.subtitle.text)
+        check('the title is not translated and the dashboard omits the redundant viewer name',
+              panel.selection.text == 'Reload' and 'Save' not in texts(panel.content.node))
         garage.data['pending_progress']['criteria']['damage_dealt'] = -45
         panel.render(garage)
         check('negative progress uses a sign available in the native font',
-              u'Dégâts infligés: 350 (-45) / 1 000' in texts(panel.content.node))
+              u'-45 en attente' in texts(panel.content.node))
+        quest = garage.data
+        cup = {'key': 'bffa:1', 'kind': 'bffa', 'title': 'Cup', 'status': 'upcoming'}
+        garage.data = dict(config=dict(quest['config'], selection=cup['key']), choices=[cup], selected=cup,
+                           tracking={'kind': 'bffa', 'state': 'waiting'})
+        panel.render(garage)
+        check('an upcoming Battle FFA shows the French status in the subtitle and tournament phase',
+              u'En attente' in panel.subtitle.text and u'En attente' in texts(panel.content.node))
+        quest_garage_selector.toggle(panel)
+        check('the selected Battle FFA row shows the same French status',
+              any(u'Cup' in row and u'En attente' in row for row in texts(panel.content.node)))
+        quest_garage_selector.toggle(panel)
+        garage.data = quest
         for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
             resolution[:] = width, height
             panel.render(garage)
@@ -74,6 +87,17 @@ def check_i18n():
                   all(not caption.clipped() for caption in panel.button_labels) and not panel.fold_label.clipped())
         panel.edit()
         panel.editing = u'2,3'
+        resolution[:] = 320, 480
+        garage.feedback = type('Feedback', (object,), {'snapshot': lambda self: {'stage': 'rejected'}})()
+        garage.error = 'Configuration changed again after saving. Click Reload before editing.'
+        panel.render(garage)
+        footer = u' '.join(panel.footer.text.split())
+        check('both French warnings fit between the viewport and the narrow editor actions',
+              u'Bataille refusée' in footer and u'Actualisez' in footer and u'Ancienneté' in footer
+              and not panel.footer.clipped() and panel.region.position[1] + panel.region.height <= panel.footer.position[1]
+              and panel.footer.position[1] + panel.footer.stringDimensions(panel.footer.text)[1] <= panel.buttons[0].position[1])
+        garage.feedback = garage.error = None
+        resolution[:] = 1280, 720
         before = (panel.editing, panel.edit_version, garage.data['config']['version'])
         english = copy.deepcopy(data)
         english.update(language='en')
@@ -108,7 +132,7 @@ def check_i18n():
         garage.poll(force=True)
         transport.sent.pop(0)['answer'](_Response(503, english))
         check('network failure retains the language and translates the offline editor status',
-              i18n.locale() == 'fr' and u'Hors ligne' in panel.subtitle.text and panel.editing == u'2,3')
+              i18n.locale() == 'fr' and u'Hors ligne' in panel.footer.text and panel.editing == u'2,3')
         garage.poll(force=True)
         delayed = transport.sent.pop(0)['answer']
         account.account = '500999999'

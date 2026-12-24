@@ -19,9 +19,12 @@ def garage_display():
     class Panel(object):
         editing = None
         shown = False
-        def reset(self): pass
+        def reset(self): self.editing = None
         def render(self, garage): pass
-        def visible(self, shown, preserve_draft=False): self.shown = shown
+        def visible(self, shown, preserve_draft=False):
+            self.shown = shown
+            if not shown and not preserve_draft:
+                self.editing = None
 
     class Client(object):
         time = 100.0
@@ -136,6 +139,34 @@ def check_garage_fallback_startup():
 
 
 def check_garage_fallback_transitions():
+    with garage_display() as client:
+        client.display.bridge = None
+        client.draw()
+        client.garage.ready = lambda: False
+        client.display.render(client.garage)
+        check('a late response cannot restore fallback on another screen',
+              not client.display.panel.shown and client.display.started is None)
+    with garage_display() as client:
+        client.advance(30)
+        panel = client.display.panel
+        panel.editing = u'4'
+        client.ready = False
+        client.draw()
+        client.ready = True
+        client.draw()
+        client.command('ready')
+        client.draw()
+        check('card recovery hides fallback without discarding the suspended draft',
+              not panel.shown and panel.editing == u'4')
+        client.command('details')
+        check('reopening details resumes the same draft', panel.shown and panel.editing == u'4')
+        client.ready = False
+        client.draw()
+        client.display.switch('details', False)
+        client.ready = True
+        client.command('details')
+        check('explicit closure while suspended discards the draft', panel.shown and panel.editing is None)
+
     for condition in ('ready', 'in_garage'):
         with garage_display() as client:
             client.advance(25)

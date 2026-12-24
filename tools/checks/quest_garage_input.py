@@ -20,6 +20,7 @@ def check_quest_garage_input():
     gui, roots, resolution, cursor, node, modes = native_gui()
     keys = types.ModuleType('Keys')
     keys.KEY_LEFTMOUSE, keys.KEY_RETURN, keys.KEY_ESCAPE, keys.KEY_BACKSPACE = 256, 13, 27, 8
+    keys.KEY_UPARROW, keys.KEY_DOWNARROW = 200, 208
     previous = dict((name, sys.modules.get(name)) for name in ('GUI', 'Keys'))
     sys.modules.update(GUI=gui, Keys=keys)
     directory = tempfile.mkdtemp(prefix='bc-garage-input-')
@@ -86,22 +87,147 @@ def check_quest_garage_input():
         check('garage mouse and keyboard commands outside the window are delegated',
               game.handleKeyEvent(event(1, 1)) == 'game-key' and game.handleMouseEvent(event(1, 1)) == 'game-mouse'
               and game.handleKeyEvent(event(1, 1, key=65, character='a')) == 'game-key')
-        check('the card uses its own baked dark surfaces and four visible action rectangles',
+        check('the dashboard pins the objective and reload, reserving editor buttons for drafts',
               panel.root.textureName.endswith('/panel.dds') and panel.header.textureName.endswith('/header.dds')
-              and all(button.visible and button.width > 100 and button.height >= 36 for button in panel.buttons))
+              and panel.selector.visible and [b.visible for b in panel.buttons] == [False, False, False, True])
         click(panel.fold_button)
         check('the Collapse button keeps only the header visible',
               panel.collapsed and panel.root.height == 64 and not panel.region.visible and not any(b.visible for b in panel.buttons))
         click(panel.fold_button)
         check('Expand restores the content and controls', not panel.collapsed and panel.region.visible)
-        x, y = center(panel.buttons[0])
+        x, y = center(panel.selector)
         game.handleMouseEvent(event(x, y))
-        check('the primary action has a baked hover state independent of vertex tint', panel.buttons[0].textureName.endswith('/primary_hover.dds'))
+        check('the objective selector has a baked hover state', panel.selector.textureName.endswith('/hover.dds'))
         game.handleMouseEvent(event(1, 1))
-        check('leaving an action restores its normal surface', panel.buttons[0].textureName.endswith('/primary.dds'))
-        click(panel.buttons[2], release=(1, 1))
+        check('leaving an action restores its normal surface', panel.selector.textureName.endswith('/button.dds'))
+        def target(command):
+            return next(node for node, name, _, _ in panel.content.targets if name == command)
+
+        garage.data['choices'] = [
+            {'key': 'session:2', 'title': 'Long challenge ' * 10, 'status': 'active'},
+            {'key': 'individual:1', 'title': 'First quest', 'status': 'active'}]
+        garage.data['choices'] += [{'key': 'event:%s' % index, 'title': 'Cup %s' % index,
+                                    'status': 'registration'} for index in range(12)]
+        garage.data['selected'] = garage.data['choices'][0]
+        garage.data['config']['selection'] = 'session:2'
+        panel.render(garage)
+        click(panel.selector)
+        check('the selected row has a marker, and categories follow the integrated card order',
+              [key for _, _, _, key in panel.content.targets[:3]] == ['', 'individual:1', 'session:2']
+              and panel.content.focus == 'session:2' and panel.content.targets[2][2] == 'primary'
+              and not panel.selection.clipped())
+        check('an open picker leaves unrelated garage shortcuts alone',
+              game.handleKeyEvent(event(1, 1, key=65)) == 'game-key')
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_UPARROW))
+        focused = panel.content.targets[1][0]
+        check('keyboard focus moves independently of the selection', panel.content.focus == 'individual:1'
+              and focused.textureName.endswith('/hover.dds') and panel.content.targets[2][0].textureName.endswith('/primary.dds'))
+        panel.scroll = focused.position[1] + focused.height - 1
+        panel.layout()
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('Enter reveals a row with only its bottom pixel visible without saving',
+              not transport.sent and panel.content.focus == 'individual:1'
+              and panel.scroll == focused.position[1] and focused.height <= panel.region.height)
+        check('holding Enter cannot confirm the newly revealed row',
+              game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN)) is True and not transport.sent)
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        check('the next Enter saves exactly the focused objective using the existing config version',
+              len(transport.sent) == 1 and transport.sent[0]['body']['selection'] == 'individual:1'
+              and transport.sent[0]['body']['version'] == 1 and panel.content.focus is None)
+        click(panel.selector)
+        check('a pending update disables the closed selector',
+              panel.content.focus is None and panel.selector.textureName.endswith('/disabled.dds'))
+        transport.sent.pop(0)['answer'](_Response(503))
+        click(panel.selector)
+        for unused in range(12):
+            game.handleKeyEvent(event(1, 1, key=keys.KEY_DOWNARROW))
+        last = panel.content.targets[-1][0]
+        check('keyboard navigation reveals a distant objective and rejects clipped clicks',
+              panel.scroll > 0 and panel.contains(last, center(last))
+              and not panel.contains(target('select'), center(target('select'))))
+        x, y = center(panel.region)
+        game.handleMouseEvent(event(x, y, dz=120000))
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        check('Enter first reveals a choice scrolled out of view instead of committing it',
+              not transport.sent and panel.contains(last, center(last)))
+        panel.scroll = last.position[1] - panel.region.height + 1
+        panel.layout()
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        check('Enter reveals a row with only its top pixel visible without saving',
+              not transport.sent and panel.scroll + panel.region.height == last.position[1] + last.height)
+        garage.data['choices'].insert(2, garage.data['choices'].pop())
+        panel.render(garage)
+        focused = panel.content.targets[3][0]
+        check('reordering the menu keeps the focused option visible',
+              panel.content.focus == 'event:11' and panel.contains(focused, center(focused)))
+        original_size = resolution[:]
+        resolution[:] = 320, 480
+        garage.data['choices'][2]['title'] = u'W' * 256
+        panel.render(garage)
+        tall = panel.content.targets[3][0]
+        panel.scroll = tall.position[1] + 30
+        panel.layout()
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        check('oversized rows reveal their beginning on a small screen',
+              tall.height > panel.region.height and not transport.sent and panel.scroll == tall.position[1])
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        game.handleKeyEvent(event(1, 1, down=False, key=keys.KEY_RETURN))
+        check('the next Enter can confirm an oversized row', transport.sent[0]['body']['selection'] == 'event:11')
+        transport.sent.pop(0)['answer'](_Response(503))
+        resolution[:] = original_size
+        garage.data['choices'][2]['title'] = 'Cup 11'
+        panel.render(garage)
+        click(panel.selector)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_DOWNARROW))
+        garage.data['choices'].append(garage.data['choices'].pop(2))
+        panel.render(garage)
+        garage.data['selected'] = garage.data['choices'][1]
+        garage.data['config'].update(selection='individual:1', version=2)
+        panel.render(garage)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('a changed server selection closes the old menu without overwriting it',
+              panel.content.focus is None and not transport.sent)
+        click(panel.selector)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_DOWNARROW))
+        expired = garage.data['choices'].pop(0)
+        panel.render(garage)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('losing the focused choice during refresh cannot clear the saved selection',
+              panel.content.focus is None and not transport.sent)
+        garage.data['choices'].insert(0, expired)
+        garage.data['selected'] = None
+        garage.data['selection_hidden'] = True
+        hidden = garage.data['choices'].pop(1)
+        panel.render(garage)
+        click(panel.selector)
+        check('a hidden saved objective still allows opening the selector', panel.content.focus == u'')
+        garage.data['choices'].insert(1, hidden)
+        garage.data['selected'] = hidden
+        garage.data.pop('selection_hidden')
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_ESCAPE))
+        check('Escape closes the menu without writes', panel.content.focus is None and not transport.sent)
+        click(panel.selector)
+        click(panel.content.targets[1][0])
+        check('mouse selection saves the clicked key directly', transport.sent[0]['body']['selection'] == 'individual:1')
+        transport.sent.pop(0)['answer'](_Response(503))
+        click(panel.selector)
+        panel.visible(False, preserve_draft=True)
+        panel.visible(True)
+        panel.render(garage)
+        check('hiding the panel closes the selector and releases keyboard input',
+              panel.content.focus is None and game.handleKeyEvent(event(1, 1, key=65)) == 'game-key')
+        click(target('mode'))
+        check('the comparison header switches back to platoon tracking',
+              transport.sent[0]['body']['mode'] == 'platoon')
+        transport.sent.pop(0)['answer'](_Response(503))
+        click(target('manage'), release=(1, 1))
         check('releasing a button outside it cancels the click', panel.editing is None)
-        click(panel.buttons[2])
+        click(target('manage'))
         check('Edit players opens a distinct input field and Save/Cancel controls',
               panel.editing == u'2' and panel.input_box.visible
               and [label.text for label in panel.button_labels[:2]] == [u'Save', u'Cancel'])
@@ -120,13 +246,32 @@ def check_quest_garage_input():
         check('clicking a disabled Save cannot duplicate the request', len(transport.sent) == 1)
         transport.sent.pop(0)['answer'](_Response(503))
         check('a failed Save preserves the visible draft and exposes the offline state',
-              panel.editing == u'4' and panel.input_box.visible and 'Offline' in panel.subtitle.text)
+              panel.editing == u'4' and panel.input_box.visible and 'Offline' in panel.footer.text)
         click(panel.buttons[1])
         check('Cancel closes the editor without saving', panel.editing is None and not transport.sent)
-        click(panel.buttons[2])
+        click(target('manage'))
         game.handleKeyEvent(event(1, 1, key=27))
         check('Escape closes the editor and its key release cannot open the game menu',
               panel.editing is None and game.handleKeyEvent(event(1, 1, down=False, key=27)) is True)
+        feedback = {'stage': 'confirming', 'source': 'local', 'totals': {'damage_dealt': 650}}
+        garage.feedback = type('Feedback', (object,), {'snapshot': lambda self: feedback})()
+        panel.render(garage)
+        before = panel.content.height
+        click(target('battle'))
+        check('the last battle expands on demand', panel.content.expanded and panel.content.height > before)
+        click(target('battle'))
+        check('the last battle folds back to one row', not panel.content.expanded and panel.content.height == before)
+        feedback['stage'] = 'rejected'
+        panel.render(garage)
+        check('a rejected receipt is also visible in the pinned footer', 'Battle rejected' in panel.footer.text)
+        game.handleMouseEvent(event(*center(target('battle'))))
+        check('hover keeps the receipt warning on a high-contrast background',
+              target('battle').textureName.endswith('/button.dds'))
+        saved, garage.data = garage.data, None
+        panel.render(garage)
+        check('a rejection before the first successful poll remains visible offline',
+              'Battle rejected' in panel.footer.text and 'Offline' in panel.footer.text)
+        garage.data, garage.feedback = saved, None
         score = {'available': True, 'battles': 12, 'totals': {'damage': 350}, 'updated_at': None}
         garage.data['criteria'] = [{'criterion_type': 'damage', 'target_value': 1000}] * 10
         garage.data['players'] = [{'username': 'Test player %s' % i, 'participant': True, 'official': score, 'estimate': score} for i in range(5)]
