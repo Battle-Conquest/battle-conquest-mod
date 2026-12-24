@@ -237,7 +237,19 @@ La reprise d'un plan obsolète conserve le numéro choisi via
 `prerelease_version`. Un numéro patch choisi automatiquement est recalculé
 si la version stable de départ a changé.
 Si l'écart de paquet est vide, la reprise vérifie dans le ZIP de la release
-de référence que le dossier WoT du plan est encore à livrer.
+de référence que le dossier WoT du plan est encore à livrer. Si ce dossier
+est déjà livré, le plan reste en attente et bloque les propositions
+déclenchées par les pushes et la surveillance planifiée.
+
+Dès qu'un changement livrable arrive sur `main`, relancer la commande
+ci-dessus avec `replace_pending=true`. Si un dossier WoT EU plus récent devient
+disponible, lancer le contrôle manuel avec les deux options activées.
+
+```bash
+gh workflow run release-pr.yml --repo Battle-Conquest/battle-conquest-mod --ref main \
+  -f replace_pending=true -f check_wot=true
+```
+
 Pendant qu'un plan est en attente de publication, une nouvelle demande explicite
 de prérelease doit être relancée après résolution du plan en cours.
 
