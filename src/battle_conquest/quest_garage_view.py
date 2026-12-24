@@ -4,10 +4,10 @@ import logging
 import math
 import os
 
-from battle_conquest import config
-from battle_conquest.quest_garage_text import clean, lines, metric_value, status_line
+from battle_conquest import config, quest_garage_selector as selector
+from battle_conquest.quest_garage_text import status_line
 from battle_conquest.i18n import tr
-from battle_conquest.quest_garage_widgets import (PALETTE, bounded_position, caption, label,
+from battle_conquest.quest_garage_widgets import (PALETTE, bounded_position, label,
                                                 paint, screen_size, surface, text_pixels, wrapped)
 
 _logger = logging.getLogger('battle_conquest.quest_garage')
@@ -29,9 +29,9 @@ class Panel(object):
         self.scroll = self.overflow = 0
         self.scroller = None
         self.scroll_key = None
-        self.content_key = None
+        self.status, self.fixed_actions = u'', 0
         self.content = None
-        self.picker = None
+        self.picker = self.router = None
         self.cards_shown = False
         self.hovered, self.styles = None, {}
         try:
@@ -62,8 +62,12 @@ class Panel(object):
         self.root.position = self.position
         self.header = surface(self.root, 'header', 'header')
         self.accent = surface(self.root, 'accent', 'accent')
-        self.title = label(self.header, 'title', u'Battle-Conquest', 'accent')
-        self.subtitle = label(self.header, 'subtitle', u'Quest tracker - drag header to move', 'muted')
+        self.title = label(self.header, 'title', u'BATTLE-CONQUEST', 'accent')
+        self.subtitle = label(self.header, 'subtitle', u'', 'muted')
+        self.selector = surface(self.root, 'objective', 'button')
+        self.selection = label(self.selector, 'selection', color='text')
+        self.grip = [surface(self.header, 'grip%d' % i, 'track') for i in range(2)]
+        self.arrow = [surface(self.selector, 'arrow%d' % i, 'accent') for i in range(11)]
         self.fold_button = surface(self.header, 'fold', 'button')
         self.fold_label = label(self.fold_button, 'caption')
         self.close_button = surface(self.header, 'close', 'button')
@@ -92,7 +96,8 @@ class Panel(object):
         self.attached = True
         if self.session is not None:
             from battle_conquest.quest_garage_input import Input
-            Input(self.session, self, blocked=self.input_blocked).install()
+            self.router = Input(self.session, self, blocked=self.input_blocked)
+            self.router.install()
         _logger.info('garage geometry feedback-v14: viewport=%s position=%s size=%s projected=%s',
                      screen_size(), self.position, (self.root.width, self.root.height), self.root.localToScreen((0, 0)))
         _logger.info('garage theme: baked-dds background=%s material=%s colour=%s',
@@ -114,6 +119,9 @@ class Panel(object):
             was_visible = self.root.visible
             self.root.visible = visible
             if not visible:
+                self.content.focus = None
+                if self.router is not None:
+                    self.router.owned_keys.clear()
                 query = self.picker.query
                 self.picker.cancel()
                 self.scroller.cancel()
@@ -129,13 +137,17 @@ class Panel(object):
     def reset(self):
         if self.picker is not None:
             self.picker.cancel()
+            self.picker.entries = []
         self.editing = self.edit_version = self.drag = self.pressed = None
-        self.content_key = self.scroll_key = None
+        self.scroll_key = None
         self.scroll = 0
         if self.scroller is not None:
             self.scroller.cancel()
         if self.content is not None:
             self.content.clear()
+            self.content.focus = None
+            self.content.expanded = False
+            self.content.column = 0
         if self.body is not None:
             self.body.text = u''
 
@@ -143,55 +155,51 @@ class Panel(object):
         self.garage = garage
         if self.root is None:
             return
-        rows = [] if garage.data else [u'Offline - no data yet.' if garage.offline else u'Waiting for quest data...']
-        status = status_line(garage) if garage.data else tr(u'Connecting...')
-        rows = [row for row in rows if row != status and row != garage.error]
+        data = garage.data
         editing = self.editing is not None
-        if editing:
-            rows = [u'Follow up to four other Battle-Conquest players.', u'Search by player name and choose a suggestion.']
-        elif garage.data and not garage.data.get('selected'):
-            rows += [u'', u'Choose a quest on the website or click Change quest.']
-        self.subtitle.text = tr(u'Configuration conflict - Reload' if garage.conflict else
-                               u'Offline - values retained' if garage.offline else u'QUEST TRACKER - drag to move')
-        if garage.busy is not None:
-            status = tr(u'Updating...  |  ') + status
-        wrapped(self.footer, [tr(garage.error) if garage.error else status], max(200, min(640, screen_size()[0] - 32)) - 48)
-        self.footer.colour = PALETTE['error' if garage.error else 'muted']
+        busy = garage.busy is not None
+        editable = data is not None and not garage.conflict and not busy
+        if data is None or editing or garage.conflict:
+            self.content.focus = None
+        choosing = self.content.focus is not None
+        snapshot = garage.display_data() if data is not None else {}
+        rejected = (snapshot.get('battle_feedback') or {}).get('stage') == 'rejected'
+        status = status_line(garage) if data else tr(u'Offline' if garage.offline else u'Connecting...')
+        self.status = tr(garage.error) if garage.error else (tr(u'Updating...  |  ') if busy else u'') + status
+        if rejected and not garage.error:
+            self.status = tr(u'Battle rejected by Battle-Conquest') + u' | ' + status
+        self.footer.colour = PALETTE['error' if garage.error or rejected else 'muted']
         paint(self.status_dot, 'error' if garage.error or garage.offline else 'official')
         width = max(240, min(640, screen_size()[0] - 32))
-        rows = [tr(row) for row in rows]
-        key = (tuple(rows), width, editing)
-        if key != self.content_key:
-            wrapped(self.body, rows, width - 44)
-            self.content_key = key
-        self.cards_shown = garage.data is not None and not editing
+        self.cards_shown = data is not None and not editing
         self.body.visible = not self.cards_shown and not editing
-        scope = (((garage.data or {}).get('selected') or {}).get('key', (garage.data or {}).get('config', {}).get('selection')), editing)
+        if self.body.visible:
+            wrapped(self.body, [tr(u'Offline - no data yet.' if garage.offline else u'Waiting for quest data...')], width - 48)
+        scope = (selector.selected_key(data or {}), editing, choosing)
         if scope != self.scroll_key:
             self.scroll, self.scroll_key = 0, scope
+            self.content.column = 0
+            self.scroller.cancel()
         if self.cards_shown:
-            self.content.render(garage.display_data(), width - 48)
+            if choosing and self.content.focus not in [u''] + [row['key'] for row in data['choices']]:
+                self.content.focus = u''
+            previous = self.content.target_ids
+            if self.content.render(snapshot, width - 48):
+                if self.pressed and id(self.pressed[0]) in previous:
+                    self.pressed = None
+                if id(self.hovered) in previous:
+                    self.hovered = None
         self.content.show(self.cards_shown)
-        busy = garage.busy is not None
-        editable = garage.data is not None and not garage.conflict and not busy
-        titles = [u'Save', u'Cancel', u'Clear', u'Reload'] if editing else [u'Change quest', u'Mode: Manual' if garage.data and garage.data['config']['mode'] == 'manual' else u'Mode: Platoon', u'Edit players', u'Reload']
-        callbacks = [self.submit_edit, self.cancel_edit, self.clear_edit, self.reload] if editing else [garage.next_quest, garage.toggle_mode, self.edit, self.reload]
-        enabled = [editable, True, True, not busy] if editing else [editable, editable, editable, not busy]
-        self.disabled = set(id(node) for node, ok in zip(self.buttons, enabled) if not ok)
-        self.actions = [(self.fold_button, self.toggle)] + list(zip(self.buttons, callbacks)) + [(self.close_button, self.dismiss)]
-        self.styles = dict((id(node), 'disabled' if not ok else 'primary' if index == 0 else 'button')
-                           for index, (node, ok) in enumerate(zip(self.buttons, enabled)))
-        self.layout()
-        for node, text, value, ok in zip(self.buttons, self.button_labels, titles, enabled):
-            caption(node, text, value, ok)
+        selector.bind_actions(self, editable, busy, editing, choosing)
         self.restyle()
 
     def restyle(self):
-        for node in [self.fold_button, self.close_button] + self.buttons + (self.picker.targets if self.picker else []):
+        for node, action in self.actions:
             role = self.styles.get(id(node), 'button')
             active = self.pressed[0] if self.pressed else self.hovered
             if node is active and id(node) not in self.disabled:
-                role = 'primary_hover' if role == 'primary' else 'hover'
+                # Receipt text uses amber/red, which need a darker hover surface.
+                role = {'primary': 'primary_hover', 'card': 'button'}.get(role, 'hover')
             paint(node, role)
 
     def layout(self):
@@ -206,7 +214,12 @@ class Panel(object):
         x, y = self.root.position[:2]
         if node is not self.root:
             x, y = x + node.position[0], y + node.position[1]
-            if self.picker is not None and node in self.picker.targets:
+            if id(node) in self.content.target_ids:
+                x += self.region.position[0]
+                y += self.region.position[1] - self.scroll
+                if not self.region.visible or not self.contains(self.region, point):
+                    return False
+            elif self.picker is not None and node in self.picker.targets:
                 x, y = x + self.input_box.position[0] + self.region.position[0], y + self.input_box.position[1] + self.region.position[1]
                 if not self.region.visible or not self.contains(self.region, point):
                     return False
@@ -228,6 +241,8 @@ class Panel(object):
                         self.pressed = (node, action, self.editing is not None, self.edit_version)
                         self.restyle()
                     return True
+            if self.content.focus is not None and not self.contains(self.root, pos):
+                selector.toggle(self)
             if self.contains(self.header, pos):
                 self.handleDragStartEvent(self.header, event.cursorPosition)
                 return True
@@ -243,6 +258,7 @@ class Panel(object):
                 self.pressed = None
                 self.restyle()
                 if (node.visible and self.contains(node, pos) and id(node) not in self.disabled
+                        and any(current is node for current, _ in self.actions)
                         and editing == (self.editing is not None) and version == self.edit_version):
                     action()
                     self.render(self.garage)
@@ -307,7 +323,11 @@ class Panel(object):
             self.garage.reload()
 
     def handleKeyEvent(self, event):
-        if self.editing is None or self.root is None or not self.root.visible or self.collapsed or event.isMouseButton():
+        if self.root is None or not self.root.visible or self.collapsed or event.isMouseButton():
+            return False
+        if self.content.focus is not None:
+            return selector.key_event(self, event)
+        if self.editing is None:
             return False
         self.picker.key(event)
         return True
@@ -315,6 +335,7 @@ class Panel(object):
     def toggle(self):
         self.collapsed = not self.collapsed
         if self.collapsed:
+            self.content.focus = None
             self.picker.sequence += 1
             self.picker.results = []
             if self.garage:
@@ -360,7 +381,7 @@ class Panel(object):
     def close(self):
         if self.picker is not None:
             self.picker.cancel()
-        self.picker = None
+        self.picker = self.router = None
         if self.scroller is not None:
             self.scroller.cancel()
         self.scroller = None
@@ -370,7 +391,7 @@ class Panel(object):
         self.content = self.hovered = None
         self.root = self.title = self.body = self.drag = self.pressed = None
         self.buttons, self.button_labels, self.actions = [], [], []
-        for name in ('header', 'accent', 'subtitle', 'fold_button', 'fold_label', 'close_button', 'close_label', 'region', 'input_box', 'input_label', 'footer', 'status_dot', 'track', 'thumb'):
+        for name in ('header', 'accent', 'subtitle', 'selector', 'selection', 'arrow', 'grip', 'fold_button', 'fold_label', 'close_button', 'close_label', 'region', 'input_box', 'input_label', 'footer', 'status_dot', 'track', 'thumb'):
             setattr(self, name, None)
         self.attached = False
         if root is not None and attached:

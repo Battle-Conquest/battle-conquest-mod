@@ -57,16 +57,17 @@ def check_i18n():
             return result
         check('a garage refresh adopts the authenticated site language without relinking', i18n.locale() == 'fr')
         check('French captions, source labels and server criterion names render in the native window',
-              panel.button_labels[0].text == u'Quête suivante' and panel.fold_label.text == u'Replier'
-              and u'Battle-Conquest' in texts(panel.content.node) and u'3 batailles' in texts(panel.content.node)
-              and u'Dégâts infligés: 350 (+45) / 1 000' in texts(panel.content.node)
-              and u'Clôturé - réception des derniers résultats' in texts(panel.content.node))
-        check('quest titles and usernames are never translated as interface messages',
-              'Reload' in texts(panel.content.node) and 'Save' in texts(panel.content.node))
+              panel.button_labels[3].text == u'Actualiser' and panel.fold_label.text == u'Replier'
+              and u'Ma progression officielle' in texts(panel.content.node) and u'3 batailles' in texts(panel.content.node)
+              and u'Dégâts infligés' in texts(panel.content.node) and u'350 / 1 000' in texts(panel.content.node)
+              and u'+45 en attente' in texts(panel.content.node) and u'Reste 650' in texts(panel.content.node)
+              and u'Clôturé - réception des derniers résultats' in panel.subtitle.text)
+        check('the title is not translated and the dashboard omits the redundant viewer name',
+              panel.selection.text == 'Reload' and 'Save' not in texts(panel.content.node))
         garage.data['pending_progress']['criteria']['damage_dealt'] = -45
         panel.render(garage)
         check('negative progress uses a sign available in the native font',
-              u'Dégâts infligés: 350 (-45) / 1 000' in texts(panel.content.node))
+              u'-45 en attente' in texts(panel.content.node))
         for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
             resolution[:] = width, height
             panel.render(garage)
@@ -108,7 +109,7 @@ def check_i18n():
         garage.poll(force=True)
         transport.sent.pop(0)['answer'](_Response(503, english))
         check('network failure retains the language and translates the offline editor status',
-              i18n.locale() == 'fr' and u'Hors ligne' in panel.subtitle.text and panel.editing == u'2,3')
+              i18n.locale() == 'fr' and u'Hors ligne' in panel.footer.text and panel.editing == u'2,3')
         garage.poll(force=True)
         delayed = transport.sent.pop(0)['answer']
         account.account = '500999999'

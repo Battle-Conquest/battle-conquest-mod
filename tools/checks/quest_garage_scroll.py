@@ -63,8 +63,19 @@ def check_quest_garage_scroll():
             return result
         text = u'\n'.join(texts(panel.content.node))
         check('compact cards show site values once and remove duplicated quest lists and raw dates',
-              'Battle-Conquest' in text and 'MOD ESTIMATE' not in text and '350 / 1 000' in text
+              'My official progress' in text and 'MOD ESTIMATE' not in text and '350 / 1 000' in text
               and 'Other quest' not in text and '2026-10-25' not in text and panel.content.height < 1500)
+        garage.data['players'] = garage.data['players'][:3]
+        garage.feedback = type('Feedback', (object,), {'snapshot': lambda self: {'stage': 'confirming'}})()
+        panel.render(garage)
+        check('two targets, two other players and the folded receipt fit without scrolling',
+              panel.overflow == 0 and panel.content.targets[-1][1] == 'battle')
+        garage.feedback = None
+        # Exercise overflow independently of the shorter comparison table.
+        for metric in ('frags', 'wins', 'xp', 'spotted', 'shots', 'hits', 'credits_net', 'xp_total'):
+            data['criteria'].append({'criterion_type': metric, 'target_value': 100})
+            for player in data['players']:
+                player['official']['totals'][metric] = 50
         for width, height in ((1024, 480), (1280, 720), (1920, 1080), (2560, 1440)):
             resolution[:] = width, height
             garage.data = copy.deepcopy(data)
@@ -72,7 +83,7 @@ def check_quest_garage_scroll():
             fixed_height = panel.root.height
             controls = [button.screen_position() for button in panel.buttons]
             check('five players fit a fixed visible viewport at %sx%s' % (width, height),
-                  fixed_height == min(520, height - 32) and panel.overflow > 0 and panel.track.visible
+                  fixed_height == min(580, height - 32) and panel.overflow > 0 and panel.track.visible
                   and not any(button.clipped() for button in panel.buttons) and not panel.footer.clipped()
                   and panel.position[1] + fixed_height <= height - 16)
             garage.data['players'] = garage.data['players'][:1]
@@ -113,6 +124,9 @@ def check_quest_garage_scroll():
                   panel.root.height == 64 and not panel.track.visible and panel.scroller.drag is None)
             panel.toggle()
             check('unfolding restores the fixed height and reading position', panel.root.height == fixed_height and panel.scroll == before)
+            resolution[1] = 480
+            panel.render(garage)
+            fixed_height = panel.root.height
             panel.edit()
             picker = panel.picker
             picker.query = u'Candidate'

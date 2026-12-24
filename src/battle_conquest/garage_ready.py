@@ -37,7 +37,8 @@ class DetailsReady(object):
             self.panel.visible(False, preserve_draft=True)
 
     def __call__(self):
-        if not garage_ready() or self.account.live_account != self.account.account:
+        if (not garage_ready() or self.account.live_account != self.account.account
+                or (self.panel.input_blocked and self.panel.input_blocked())):
             return False
         try:
             from gui.Scaleform.lobby_entry import getLobbyStateMachine

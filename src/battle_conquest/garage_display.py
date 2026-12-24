@@ -112,8 +112,10 @@ class Displays(object):
             from battle_conquest.notices import push
             push(tr('Battle-Conquest: integrated card unavailable; using the detailed window.'), warning=True)
         # A reply can render between the route change and the next tick.
+        # Keep a suspended editor through the card's loading grace period.
+        waiting = (self.started is not None and not fallback and not self.bridge.healthy(self.scope))
         self.panel.visible(foreground and self.allowed and (self.switches()['details'] or fallback),
-                           preserve_draft=self.preserve_draft or (self.allowed and not foreground))
+                           preserve_draft=self.preserve_draft or (self.allowed and (not foreground or waiting)))
         self.panel.render(garage)
         if self.bridge is not None:
             self.bridge.publish(self.snapshot(ready))

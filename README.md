@@ -336,15 +336,17 @@ no new migration or configuration is needed.
 
 A native BigWorld GUI panel works without either optional menu API. Its dark
 card has a draggable header and a separate `Collapse` / `Expand` button.
-The selected quest and each player have separate cards. Official results and
-indicative mod estimates have their own labels and progress bars; unknown or
-incomparable values never become invented progress. The palette uses opaque
-dark backgrounds, white body text and warm accents, with at least 4.5:1 text
-contrast. Native DDS surfaces carry their actual colours, including a fully
+Click the objective title to open a grouped list. Select a row directly or
+use the arrow keys and Enter. Escape closes the list without saving.
+The first section shows your official progress and the amount left for each
+known cumulative target. Pending changes appear alongside the bar and never
+count toward it. Estimates have a separate label and colour. Tournament
+objectives show the phase, score, rank and match details supplied by the site.
+The palette uses opaque dark backgrounds, white body text and warm accents,
+with at least 4.5:1 text contrast. Native DDS surfaces carry their actual colours, including a fully
 transparent content texture, rather than relying on tinting a white texture.
-`Change quest` cycles through active individual quests and joined/already
-selected sessions. The mode button selects automatic platoon tracking or a
-manual list. Click `Edit players`, type at least two characters of a
+The mode button selects automatic platoon tracking or a manual list.
+Click `Manage`, type at least two characters of a
 Battle-Conquest username, then choose a suggestion by clicking or with the arrow
 keys and Enter. Up to five suggestions are shown; type more characters to narrow
 the search. Select up to four other players, remove a selected name with `×`,
@@ -356,23 +358,22 @@ the same name search; IDs remain internal to the saved configuration. Deploy
 the server `/api/mod/quest-garage/players` route and `manual_players` metadata
 before this package; no additional migration or configuration is needed.
 Your account is always included in the five-player limit. The expanded window
-has a fixed 520-pixel height, reduced to fit smaller screens. Its content and
+has a fixed 580-pixel height, reduced to fit smaller screens. Its content and
 player editor scroll with the mouse wheel, a click on the scrollbar track or
-a drag of its thumb. Actions and connection status stay pinned below the
+a drag of its thumb. Editor actions, Reload and connection status stay below the
 viewport. Keyboard navigation keeps the active suggestion visible; clipped rows
 cannot receive clicks. Refreshing scores preserves the reading position.
 
-Compact cards show the selected quest, names and progress; official and
-indicative mod figures sit in separate columns when both exist. Unknown and
-incomparable values, incomplete data, battle counts and the no-reward status
-remain explicit. The duplicated quest overview and raw UTC dates are omitted
-from the panel; full quest/session details remain on the website.
+The team table compares up to four other players by criterion. When the
+columns would not fit, click the criterion button to cycle through them.
+Unknown and incomparable values, incomplete data, battle counts and the
+no-reward status remain explicit. Full quest/session details stay on the site.
 The panel starts at a pixel offset inside the visible GUI viewport. Its position
 is clamped again when its content or the resolution changes; older saved clip
 coordinates are migrated automatically. Native text retains its automatic size;
 legacy text dimensions are converted into pixels for the window layout.
 Native coordinate modes and anchors use `GUI.Simple` enum constants, as in
-the client scripts; string names are not used. `game.log` records `geometry ready-v12`
+the client scripts; string names are not used. `game.log` records `garage geometry feedback-v14`
 and drag start/stop positions. Session-owned hooks route mouse press, movement
 and release before garage Scaleform input, consuming only panel interactions.
 They delegate while hidden or in battle and are restored when the mod stops.
@@ -399,9 +400,11 @@ configuration before editing again. A private session becomes readable after its
 share link has been opened under the same BC account on the site; tracking never
 enrolls anyone or grants rewards. The site also lets you select a session by ID.
 
-The panel waits for the hangar space to load and the client waiting overlay to
-close before it appears or captures input. Transient waiting overlays preserve
-the selected names, typed query and draft version; an interrupted search resumes
+The native window and its input handlers require the main hangar in the
+foreground, including when Gameface is unavailable. A loaded hangar behind
+another lobby screen, a modal or an unknown route keeps the window hidden.
+Navigating away preserves the selected names, typed query and draft version
+for the same account and link. An interrupted search resumes
 when the panel is visible and expanded again. This display gate is independent
 of the account gate used to request and send results during the return. The
 sender checks its local queue every five seconds, including when results arrive
@@ -441,10 +444,10 @@ checked by the Python 2.7 tests and release checker; Pillow is only a build tool
 
 ### Immediate post-battle feedback (#958)
 
-The garage shows one last-battle card as soon as WoT supplies its result, with
-provisional local measurements and an explicit delivery state. Capture schedules
-sending on the next frame; it never performs HTTP work inside a native result
-hook. The five-second queue timer remains a fallback, and network-error backoff
+The last-battle row shows delivery status. Expand it to see the mode,
+measurements and their source. A rejection also appears in the fixed footer.
+Capture schedules sending on the next frame to keep HTTP work outside the
+native result hook. The five-second queue timer remains a fallback, and network-error backoff
 is unchanged. Result discovery also has a five-second fallback; cache cooldown
 and centre-disconnection refusals still wait twenty seconds between attempts.
 
@@ -535,7 +538,7 @@ closure. A cancellation or withdrawal removes the corresponding choice.
 When the saved objective expires, the mod temporarily displays the sole ongoing
 objective, then falls back to the latest visible quest or challenge result, or
 prompts you to choose. Your saved selection changes when you choose an objective.
-The detailed native window can cycle through every category using Change quest.
+The detailed window lists the same categories in its objective selector.
 
 Deploy the compatible site's garage API before this mod. Older snapshots without
 `tracking` remain supported. The server no longer uses the development access

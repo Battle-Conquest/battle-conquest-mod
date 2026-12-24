@@ -11,7 +11,7 @@ from checks.report_sender import _Session, _Response
 
 def check_quest_garage():
     from battle_conquest.quest_garage import Garage
-    from battle_conquest.quest_garage_view import lines, metric_value
+    from battle_conquest.quest_garage_text import lines, metric_value
     from battle_conquest.destinations import Destination, battles_url
 
     class View(object):
@@ -284,7 +284,7 @@ def check_quest_garage_panel():
             panel.picker.cancel()
             garage.offline = True
             panel.render(garage)
-            check('editing keeps network failures visible', 'Offline' in panel.subtitle.text and panel.input_box.visible)
+            check('editing keeps network failures visible', 'Offline' in panel.footer.text and panel.input_box.visible)
             garage.offline = False
             panel.handleKeyEvent(enter)
             check('Enter while a poll is in flight retains the pending input', panel.editing == '4')
