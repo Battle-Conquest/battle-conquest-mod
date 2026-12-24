@@ -37,6 +37,7 @@ MESSAGES = {
     u"Match": u"Match",
     u"Qualification": u"Qualification",
     u"In progress": u"En cours",
+    u"Waiting": u"En attente",
     u"Choose an objective": u"Choisir un objectif",
     u"Map": u"Carte",
     u"Tournaments": u"Tournois",

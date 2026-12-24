@@ -12,7 +12,7 @@ from checks.settings_window import _Templates
 
 
 def check_i18n():
-    from battle_conquest import i18n, settings_window, notices, mod_updates
+    from battle_conquest import i18n, settings_window, notices, mod_updates, quest_garage_selector
     from battle_conquest.destinations import Destination, battles_url
     from battle_conquest.quest_garage import Garage
     from battle_conquest.quest_garage_view import Panel
@@ -68,6 +68,18 @@ def check_i18n():
         panel.render(garage)
         check('negative progress uses a sign available in the native font',
               u'-45 en attente' in texts(panel.content.node))
+        quest = garage.data
+        cup = {'key': 'bffa:1', 'kind': 'bffa', 'title': 'Cup', 'status': 'upcoming'}
+        garage.data = dict(config=dict(quest['config'], selection=cup['key']), choices=[cup], selected=cup,
+                           tracking={'kind': 'bffa', 'state': 'waiting'})
+        panel.render(garage)
+        check('an upcoming Battle FFA shows the French status in the subtitle and tournament phase',
+              u'En attente' in panel.subtitle.text and u'En attente' in texts(panel.content.node))
+        quest_garage_selector.toggle(panel)
+        check('the selected Battle FFA row shows the same French status',
+              any(u'Cup' in row and u'En attente' in row for row in texts(panel.content.node)))
+        quest_garage_selector.toggle(panel)
+        garage.data = quest
         for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
             resolution[:] = width, height
             panel.render(garage)
