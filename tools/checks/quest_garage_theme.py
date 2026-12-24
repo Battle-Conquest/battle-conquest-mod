@@ -27,7 +27,7 @@ def check_quest_garage_theme():
     check('only comparable cumulative official values with known minimums have a remainder',
           remaining('frags', score, 5) == '1 left' and remaining('frags', score, 4) == 'Reached'
           and remaining('frags', score, 3) == 'Reached' and not remaining('frags', score, None)
-          and not remaining('frags', dict(score, incomplete=True), 5)
+          and not remaining('frags', dict(score, incomplete=True, totals={'frags': None}), 5)
           and not remaining('frags', dict(score, comparable=False, totals=[]), 5)
           and not remaining('frags', dict(score, available=False, totals=[]), 5)
           and not remaining('rank', dict(score, totals={'rank': 4}), 5))
@@ -74,7 +74,9 @@ def check_quest_garage_theme():
         text = u'\n'.join(texts)
         check('the dashboard labels progress and estimates above a separate comparison table',
               'My official progress' in text and 'MOD ESTIMATE' in text and 'Followed' in text
-              and 'Self' not in text and '650 left' not in text)
+              and 'Self' not in text)
+        check('an incomplete credit total does not hide the known damage remainder',
+              '650 left' in text and text.count(' left') == 1)
         check('unknown, partial, incomparable and followed-player states keep their meaning',
               '-10 + ? / 50' in text and 'Not comparable' in text and 'Incomplete data' in text
               and 'Followed only - no rewards' in text and 'No results for this period.' in text)

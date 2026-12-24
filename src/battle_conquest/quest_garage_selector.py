@@ -34,21 +34,27 @@ def choices(data):
         yield row['key'], category(row), u'%s  \u00b7  %s' % (clean(row['title'], 256), description(row))
 
 
+def listed(data, key):
+    return key == u'' or any(row['key'] == key for row in data['choices'])
+
+
 def toggle(panel):
     if panel.content.focus is not None:
         panel.content.focus = None
     else:
         data = panel.garage.data
-        panel.content.focus = selected_key(data)
+        key = selected_key(data)
+        panel.content.focus = key if listed(data, key) else u''
     panel.render(panel.garage)
-    reveal(panel)
 
 
 def reveal(panel):
     for node, command, _, key in panel.content.targets:
         if command == 'select' and key == panel.content.focus:
-            panel.scroller.reveal(node.position[1], node.height)
-            break
+            top = node.position[1]
+            visible = top < panel.scroll + panel.region.height and top + node.height > panel.scroll
+            panel.scroller.reveal(top, node.height)
+            return visible
 
 
 def select(panel, key):
@@ -68,14 +74,14 @@ def key_event(panel, event):
     if event.key == Keys.KEY_ESCAPE:
         toggle(panel)
     elif event.key == Keys.KEY_RETURN:
-        select(panel, content.focus)
-        panel.render(panel.garage)
+        if reveal(panel):
+            select(panel, content.focus)
+            panel.render(panel.garage)
     else:
         keys = [key for node, command, role, key in content.targets if command == 'select']
         index = keys.index(content.focus) if content.focus in keys else 0
         content.focus = keys[(index + (1 if event.key == Keys.KEY_DOWNARROW else -1)) % len(keys)]
         panel.render(panel.garage)
-        reveal(panel)
     return True
 
 

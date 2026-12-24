@@ -65,6 +65,8 @@ class Displays(object):
         elif name == 'widget' and value is True and previous is False:
             dismissed = False
         self.preferences.set(self.account_id(), name, value, fallback_dismissed=dismissed)
+        if dismissed:
+            self.panel.visible(False)
         if self.garage is not None:
             self.garage.tick()
 
@@ -112,10 +114,9 @@ class Displays(object):
             from battle_conquest.notices import push
             push(tr('Battle-Conquest: integrated card unavailable; using the detailed window.'), warning=True)
         # A reply can render between the route change and the next tick.
-        # Keep a suspended editor through the card's loading grace period.
-        waiting = (self.started is not None and not fallback and not self.bridge.healthy(self.scope))
+        # Automatic fallback dismissal on card recovery is not a user close.
         self.panel.visible(foreground and self.allowed and (self.switches()['details'] or fallback),
-                           preserve_draft=self.preserve_draft or (self.allowed and (not foreground or waiting)))
+                           preserve_draft=self.preserve_draft or self.allowed)
         self.panel.render(garage)
         if self.bridge is not None:
             self.bridge.publish(self.snapshot(ready))

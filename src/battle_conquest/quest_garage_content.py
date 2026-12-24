@@ -124,7 +124,9 @@ def criterion_name(data, criterion):
 
 
 def remaining(metric, score, target):
-    if (unavailable(score) or score.get('incomplete') or score.get('disqualified')
+    # The server nulls affected totals. A missing credit value need not
+    # prevent computing the remainder for a complete damage total.
+    if (unavailable(score) or score.get('disqualified')
             or (metric not in NAMES and metric not in METRICS)):
         return u''
     value = score['totals'].get(metric)

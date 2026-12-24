@@ -214,6 +214,7 @@ def check_sender_after_capture():
 
 
 def check_foreground(panel, garage, helpers, interface, space):
+    from battle_conquest import service_hooks
     from battle_conquest.garage_ready import DetailsReady
     from battle_conquest.runtime.session import Session
     from battle_conquest.quest_garage_input import Input
@@ -243,8 +244,11 @@ def check_foreground(panel, garage, helpers, interface, space):
     impl.IGuiLoader = type('Loader', (object,), {'windowsManager': windows})
     helpers.dependency.instance = staticmethod(lambda cls: space if cls is interface.IHangarSpace else impl.IGuiLoader())
     garage.account.live_account = garage.account.account
-    garage.ready = DetailsReady(session, panel, garage.account)
+    account_events = service_hooks.account_events
+    avatar = _Event()
+    service_hooks.account_events = lambda: type('Events', (object,), {'onAvatarBecomePlayer': avatar})()
     try:
+        garage.ready = DetailsReady(session, panel, garage.account)
         garage.tick()
         panel.edit()
         panel.picker.query = 'Ab'
@@ -262,20 +266,39 @@ def check_foreground(panel, garage, helpers, interface, space):
         garage.tick()
         check('the main hangar restores the suspended editor without Gameface',
               panel.root.visible and panel.picker.query == 'Ab')
+        avatar.fire()
+        check('entering battle hides details before the next tick or route notification',
+              not panel.root.visible and panel.picker.query == 'Ab')
+        garage.tick()
         modal.showingStatus = 1
         windows.onWindowShowingStatusChanged.fire()
         check('a modal hides the native panel without a route change', not panel.root.visible)
+        modal.isModal = lambda: False
+        modal.isFocused = False
+        modal.onFocusChanged = _Event()
+        garage.tick()
+        check('an unfocused non-modal window leaves the hangar available', panel.root.visible)
+        modal.isFocused = True
+        modal.onFocusChanged.fire()
+        check('focus alone hides details immediately and preserves the draft',
+              not panel.root.visible and panel.picker.query == 'Ab')
         modal.showingStatus = 0
+        garage.tick()
+        check('hidden windows release their focus listener', not modal.onFocusChanged.handlers)
+        modal.showingStatus = 1
+        modal.isFocused = False
         garage.account.live_account = '500999999'
         garage.tick()
         check('a new live login never sees the previous account before its poll', not panel.root.visible)
         garage.account.live_account = garage.account.account
         garage.tick()
         check('repeated visibility checks share one listener per event',
-              len(machine.onVisibleRouteChanged.handlers) == len(windows.onWindowShowingStatusChanged.handlers) == 1)
+              len(machine.onVisibleRouteChanged.handlers) == len(windows.onWindowShowingStatusChanged.handlers)
+              == len(modal.onFocusChanged.handlers) == 1)
         panel.cancel_edit()
     finally:
         session.close()
+        service_hooks.account_events = account_events
         garage.ready = ready
         helpers.dependency.instance = staticmethod(original)
         for path, module in previous.items():
@@ -283,5 +306,6 @@ def check_foreground(panel, garage, helpers, interface, space):
                 sys.modules.pop(path, None)
             else:
                 sys.modules[path] = module
-    check('reload detaches both foreground listeners',
-          not machine.onVisibleRouteChanged.handlers and not windows.onWindowShowingStatusChanged.handlers)
+    check('reload detaches all foreground listeners',
+          not machine.onVisibleRouteChanged.handlers and not windows.onWindowShowingStatusChanged.handlers
+          and not modal.onFocusChanged.handlers and not avatar.handlers)

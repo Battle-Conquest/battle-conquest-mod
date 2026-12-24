@@ -293,7 +293,14 @@ def check_quest_garage_panel():
             request = session.sent.pop(0)
             check('manual edits keep the version observed at the start of editing', request['body']['version'] == 1)
             request['answer'](_Response(409, {'error': 'conflict'}))
-            check('polling cannot hide a conflicting manual edit', garage.conflict)
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(503))
+            check('a failed poll shows both the network failure and the unresolved conflict',
+                  'Offline' in panel.footer.text and 'Reload' in panel.footer.text)
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(200, newer))
+            check('polling cannot hide a conflicting manual edit',
+                  garage.conflict and 'Reload' in panel.footer.text and id(panel.buttons[0]) in panel.disabled)
             panel.reload()
             session.sent.pop(0)['answer'](_Response(200, newer))
             check('explicit Reload discards the old draft and accepts fresh settings', panel.editing is None and garage.data['config']['version'] == 2)

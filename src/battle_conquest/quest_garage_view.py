@@ -159,38 +159,46 @@ class Panel(object):
         editing = self.editing is not None
         busy = garage.busy is not None
         editable = data is not None and not garage.conflict and not busy
-        if data is None or editing or garage.conflict:
+        selected = selector.selected_key(data or {})
+        # Never let Enter clear an expired choice or overwrite an external selection.
+        changed = self.scroll_key and self.scroll_key[2] and self.scroll_key[0] != selected
+        if (data is None or editing or garage.conflict or changed or
+                (self.content.focus is not None and not selector.listed(data, self.content.focus))):
             self.content.focus = None
         choosing = self.content.focus is not None
         snapshot = garage.display_data() if data is not None else {}
         rejected = (snapshot.get('battle_feedback') or {}).get('stage') == 'rejected'
         status = status_line(garage) if data else tr(u'Offline' if garage.offline else u'Connecting...')
         self.status = tr(garage.error) if garage.error else (tr(u'Updating...  |  ') if busy else u'') + status
-        if rejected and not garage.error:
+        if garage.conflict and not garage.error:
+            self.status = tr(u'Configuration conflict - Reload') + u' | ' + status
+        elif rejected and not garage.error:
             self.status = tr(u'Battle rejected by Battle-Conquest') + u' | ' + status
-        self.footer.colour = PALETTE['error' if garage.error or rejected else 'muted']
-        paint(self.status_dot, 'error' if garage.error or garage.offline else 'official')
+        error = garage.error or garage.conflict
+        self.footer.colour = PALETTE['error' if error or rejected else 'muted']
+        paint(self.status_dot, 'error' if error or garage.offline else 'official')
         width = max(240, min(640, screen_size()[0] - 32))
         self.cards_shown = data is not None and not editing
         self.body.visible = not self.cards_shown and not editing
         if self.body.visible:
             wrapped(self.body, [tr(u'Offline - no data yet.' if garage.offline else u'Waiting for quest data...')], width - 48)
-        scope = (selector.selected_key(data or {}), editing, choosing)
+        scope = (selected, editing, choosing)
         if scope != self.scroll_key:
             self.scroll, self.scroll_key = 0, scope
             self.content.column = 0
             self.scroller.cancel()
         if self.cards_shown:
-            if choosing and self.content.focus not in [u''] + [row['key'] for row in data['choices']]:
-                self.content.focus = u''
             previous = self.content.target_ids
-            if self.content.render(snapshot, width - 48):
+            rebuilt = self.content.render(snapshot, width - 48)
+            if rebuilt:
                 if self.pressed and id(self.pressed[0]) in previous:
                     self.pressed = None
                 if id(self.hovered) in previous:
                     self.hovered = None
         self.content.show(self.cards_shown)
         selector.bind_actions(self, editable, busy, editing, choosing)
+        if choosing and rebuilt:
+            selector.reveal(self)
         self.restyle()
 
     def restyle(self):

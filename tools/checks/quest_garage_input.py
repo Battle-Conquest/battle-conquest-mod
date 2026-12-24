@@ -109,6 +109,7 @@ def check_quest_garage_input():
         garage.data['choices'] += [{'key': 'event:%s' % index, 'title': 'Cup %s' % index,
                                     'status': 'registration'} for index in range(12)]
         garage.data['selected'] = garage.data['choices'][0]
+        garage.data['config']['selection'] = 'session:2'
         panel.render(garage)
         click(panel.selector)
         check('the selected row has a marker, and categories follow the integrated card order',
@@ -136,6 +137,41 @@ def check_quest_garage_input():
         check('keyboard navigation reveals a distant objective and rejects clipped clicks',
               panel.scroll > 0 and panel.contains(last, center(last))
               and not panel.contains(target('select'), center(target('select'))))
+        x, y = center(panel.region)
+        game.handleMouseEvent(event(x, y, dz=120000))
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('Enter first reveals a choice scrolled out of view instead of committing it',
+              not transport.sent and panel.contains(last, center(last)))
+        garage.data['choices'].insert(2, garage.data['choices'].pop())
+        panel.render(garage)
+        focused = panel.content.targets[3][0]
+        check('reordering the menu keeps the focused option visible',
+              panel.content.focus == 'event:11' and panel.contains(focused, center(focused)))
+        garage.data['choices'].append(garage.data['choices'].pop(2))
+        panel.render(garage)
+        garage.data['selected'] = garage.data['choices'][1]
+        garage.data['config'].update(selection='individual:1', version=2)
+        panel.render(garage)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('a changed server selection closes the old menu without overwriting it',
+              panel.content.focus is None and not transport.sent)
+        click(panel.selector)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_DOWNARROW))
+        expired = garage.data['choices'].pop(0)
+        panel.render(garage)
+        game.handleKeyEvent(event(1, 1, key=keys.KEY_RETURN))
+        check('losing the focused choice during refresh cannot clear the saved selection',
+              panel.content.focus is None and not transport.sent)
+        garage.data['choices'].insert(0, expired)
+        garage.data['selected'] = None
+        garage.data['selection_hidden'] = True
+        hidden = garage.data['choices'].pop(1)
+        panel.render(garage)
+        click(panel.selector)
+        check('a hidden saved objective still allows opening the selector', panel.content.focus == u'')
+        garage.data['choices'].insert(1, hidden)
+        garage.data['selected'] = hidden
+        garage.data.pop('selection_hidden')
         game.handleKeyEvent(event(1, 1, key=keys.KEY_ESCAPE))
         check('Escape closes the menu without writes', panel.content.focus is None and not transport.sent)
         click(panel.selector)
