@@ -32,9 +32,14 @@ class Input(object):
             return False
         if event.isMouseButton():
             return self.panel.pointer(event)
-        if not event.isKeyDown() and event.key in self.owned_keys:
-            self.owned_keys.discard(event.key)
-            return True
+        if event.key in self.owned_keys:
+            if not event.isKeyDown():
+                self.owned_keys.discard(event.key)
+                return True
+            # A held Enter must not confirm the row that it just revealed.
+            import Keys
+            if event.key == Keys.KEY_RETURN:
+                return True
         handled = self.panel.handleKeyEvent(event)
         if handled and event.isKeyDown():
             self.owned_keys.add(event.key)

@@ -75,6 +75,17 @@ def check_i18n():
                   all(not caption.clipped() for caption in panel.button_labels) and not panel.fold_label.clipped())
         panel.edit()
         panel.editing = u'2,3'
+        resolution[:] = 320, 480
+        garage.feedback = type('Feedback', (object,), {'snapshot': lambda self: {'stage': 'rejected'}})()
+        garage.error = 'Configuration changed again after saving. Click Reload before editing.'
+        panel.render(garage)
+        footer = u' '.join(panel.footer.text.split())
+        check('both French warnings fit between the viewport and the narrow editor actions',
+              u'Bataille refusée' in footer and u'Actualisez' in footer and u'Ancienneté' in footer
+              and not panel.footer.clipped() and panel.region.position[1] + panel.region.height <= panel.footer.position[1]
+              and panel.footer.position[1] + panel.footer.stringDimensions(panel.footer.text)[1] <= panel.buttons[0].position[1])
+        garage.feedback = garage.error = None
+        resolution[:] = 1280, 720
         before = (panel.editing, panel.edit_version, garage.data['config']['version'])
         english = copy.deepcopy(data)
         english.update(language='en')

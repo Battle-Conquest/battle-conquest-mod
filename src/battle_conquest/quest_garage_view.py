@@ -166,15 +166,17 @@ class Panel(object):
                 (self.content.focus is not None and not selector.listed(data, self.content.focus))):
             self.content.focus = None
         choosing = self.content.focus is not None
-        snapshot = garage.display_data() if data is not None else {}
+        snapshot = garage.display_data()
         rejected = (snapshot.get('battle_feedback') or {}).get('stage') == 'rejected'
         status = status_line(garage) if data else tr(u'Offline' if garage.offline else u'Connecting...')
-        self.status = tr(garage.error) if garage.error else (tr(u'Updating...  |  ') if busy else u'') + status
-        if garage.conflict and not garage.error:
-            self.status = tr(u'Configuration conflict - Reload') + u' | ' + status
-        elif rejected and not garage.error:
-            self.status = tr(u'Battle rejected by Battle-Conquest') + u' | ' + status
-        error = garage.error or garage.conflict
+        error = garage.error or (u'Configuration conflict - Reload' if garage.conflict else None)
+        messages = []
+        if error:
+            messages.append(tr(error))
+        if rejected:
+            messages.append(tr(u'Battle rejected by Battle-Conquest'))
+        messages.append((tr(u'Updating...  |  ') if busy else u'') + status)
+        self.status = u' | '.join(messages)
         self.footer.colour = PALETTE['error' if error or rejected else 'muted']
         paint(self.status_dot, 'error' if error or garage.offline else 'official')
         width = max(240, min(640, screen_size()[0] - 32))

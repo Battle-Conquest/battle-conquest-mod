@@ -52,9 +52,12 @@ def reveal(panel):
     for node, command, _, key in panel.content.targets:
         if command == 'select' and key == panel.content.focus:
             top = node.position[1]
-            visible = top < panel.scroll + panel.region.height and top + node.height > panel.scroll
-            panel.scroller.reveal(top, node.height)
-            return visible
+            # For a title taller than the viewport, show its first screenful.
+            height = min(node.height, panel.region.height)
+            if panel.scroll <= top and top + height <= panel.scroll + panel.region.height:
+                return True
+            panel.scroller.reveal(top, height)
+            return False
 
 
 def select(panel, key):

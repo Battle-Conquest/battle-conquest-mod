@@ -237,7 +237,9 @@ class Garage(object):
                 self.error = 'Configuration changed elsewhere. Click Reload before editing.'
             elif code != 200 or not is_snapshot(data):
                 self.offline = code != 422
-                self.error = ('Invalid configuration or access denied.' if code == 422 else None)
+                # An unsuccessful poll cannot replace the instructions for a blocked write.
+                if not self.conflict:
+                    self.error = 'Invalid configuration or access denied.' if code == 422 else None
             elif automatic and (data['config']['version'] not in (payload['version'], payload['version'] + 1)
                                 or any(data['config'][name] != (original_config if data['config']['version'] == payload['version'] else expected_config)[name]
                                        for name in ('selection', 'mode', 'manual_ids'))):
@@ -279,7 +281,8 @@ class Garage(object):
             # dead ticket would otherwise block every subsequent garage poll.
             self.busy = None
             self.offline = True
-            self.error = None
+            if not self.conflict:
+                self.error = None
             return False
         return True
 

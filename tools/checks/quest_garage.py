@@ -292,11 +292,22 @@ def check_quest_garage_panel():
             panel.handleKeyEvent(enter)
             request = session.sent.pop(0)
             check('manual edits keep the version observed at the start of editing', request['body']['version'] == 1)
+            garage.feedback = type('Feedback', (object,), {
+                'snapshot': lambda self: {'stage': 'rejected'}, 'arena': lambda self: None})()
             request['answer'](_Response(409, {'error': 'conflict'}))
+            check('a configuration error and a rejected battle share the editor footer',
+                  panel.input_box.visible and 'Reload' in panel.footer.text
+                  and 'Battle rejected' in u' '.join(panel.footer.text.split()))
             garage.poll(force=True)
             session.sent.pop(0)['answer'](_Response(503))
-            check('a failed poll shows both the network failure and the unresolved conflict',
-                  'Offline' in panel.footer.text and 'Reload' in panel.footer.text)
+            check('a failed poll keeps both alerts visible alongside the offline status',
+                  all(value in u' '.join(panel.footer.text.split()) for value in ('Offline', 'Reload', 'Battle rejected')))
+            garage.poll(force=True)
+            session.sent.pop(0)['answer'](_Response(422))
+            check('a rejected poll cannot replace conflict recovery instructions or battle feedback',
+                  garage.conflict and 'Reload' in panel.footer.text
+                  and 'Battle rejected' in u' '.join(panel.footer.text.split()))
+            garage.feedback = None
             garage.poll(force=True)
             session.sent.pop(0)['answer'](_Response(200, newer))
             check('polling cannot hide a conflicting manual edit',

@@ -337,7 +337,9 @@ no new migration or configuration is needed.
 A native BigWorld GUI panel works without either optional menu API. Its dark
 card has a draggable header and a separate `Collapse` / `Expand` button.
 Click the objective title to open a grouped list. Select a row directly or
-use the arrow keys and Enter. Escape closes the list without saving.
+use the arrow keys and Enter. If scrolling hides part of the focused row,
+press Enter to reveal it and Enter again to select it. Escape closes the list
+without saving.
 The first section shows your official progress and the amount left for each
 known cumulative target. Pending changes appear alongside the bar and never
 count toward it. Estimates have a separate label and colour. Tournament
@@ -445,7 +447,8 @@ checked by the Python 2.7 tests and release checker; Pillow is only a build tool
 ### Immediate post-battle feedback (#958)
 
 The last-battle row shows delivery status. Expand it to see the mode,
-measurements and their source. A rejection also appears in the fixed footer.
+measurements and their source. A rejection stays visible in the fixed
+footer alongside any configuration error, even while editing players.
 Capture schedules sending on the next frame to keep HTTP work outside the
 native result hook. The five-second queue timer remains a fallback, and network-error backoff
 is unchanged. Result discovery also has a five-second fallback; cache cooldown
