@@ -25,6 +25,26 @@ explicite, pas la voie normale.
   préreleases actives, une version ambiguë ou un brouillon manuel occupant le
   numéro prévu bloquent la proposition, sans choisir une autre version.
 
+## Changements qui déclenchent une proposition
+
+À cible WoT inchangée, le workflow compare le commit du tag de référence à
+`HEAD`. Le tag est celui de la prérelease active ou de la stable sélectionnée.
+Un ajout, une modification, une suppression ou un renommage déclenche une
+proposition s'il reste un écart sur un fichier livré dans le ZIP.
+
+- Code et ressources sous `src/battle_conquest/` et `res/`, dont les
+  traductions, le JavaScript et le CSS. Le paquet exclut les caches et
+  `local_settings.py` de `src/battle_conquest/`.
+- Entrée publiée `dev/mod_battle_conquest.py.in`.
+- Dépendance `vendor/openwg/net.openwg.gameface_*.wotmod` et licence
+  `vendor/openwg/LICENSE-gameface`.
+
+Le changelog, le plan seul, la documentation, les tests, le bootstrap de
+développement, la variante privée `tester/` et les outils d'automatisation
+peuvent évoluer sans déclencher de build. Si aucun écart livré ne subsiste
+et que la cible WoT reste la même, le workflow s'arrête avant l'actualisation
+de la PR. Si un écart livré subsiste, le plan fige le SHA courant de `main`.
+
 ## Changement de version WoT EU
 
 Toutes les six heures, à la minute 17 (UTC), **Mod release proposal** lance
@@ -109,7 +129,8 @@ Les deux workflows sont désactivés sur les forks.
 
 La PR contient `.github/release-plan.json` et `CHANGELOG.md`. Le plan fige la
 version, le statut de test, les sources et la release de départ. Le bot ne
-fusionne aucune PR. Les changements suivants de `main` actualisent la même PR.
+fusionne aucune PR. Les changements suivants de `main` actualisent la même PR
+si les critères de proposition restent remplis.
 Sa description conserve les notes et cases utilisateur hors de la section
 marquée ; les notes du changelog sont régénérées depuis `main`, donc les retouches
 propres à la branche de release doivent être faites juste avant la fusion.

@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import zipfile
 
 import build_release
 import client_watch as watch
 import release_pr as proposer
 import release_state as shared
-from test_release_plan import planned, released
+from test_release_plan import ReleasePRRepository, planned, released
 
 
 def mirror(version):
@@ -186,3 +186,51 @@ class WoTProposalTests(unittest.TestCase):
                     shared.validate(invalid)
                 with self.assertRaises(ValueError):
                     build_release.game_version(root)
+
+
+class GitWoTProposalTests(ReleasePRRepository, unittest.TestCase):
+    def test_wot_only_patch_ignores_docs_and_survives_the_next_push(self):
+        self.check_wot_with_ignored_changes([released()])
+
+    def test_wot_only_refresh_ignores_docs_and_keeps_prerelease_identity(self):
+        self.git(["git", "tag", "v1.2.2"])
+        self.check_wot_with_ignored_changes([released(), released("v1.2.2", testing=True, identity=2)])
+
+    def check_wot_with_ignored_changes(self, items):
+        prefix, patch_number = build_release.GAME_VERSION.rsplit(".", 1)
+        target = f"{prefix}.{int(patch_number) + 1}"
+        baseline = items[-1]
+        self.commit("docs: finalize the release notes", {"CHANGELOG.md": "# Changelog\n\nFinal notes."})
+        self.assertIsNone(proposer.proposal(items, self.git))
+        self.git(["git", "push", "origin", "main"])
+        self.git(["git", "switch", "--detach", "main"])
+
+        with patch.object(proposer, "newer_target", side_effect=[target, None]) as newer_target:
+            self.propose_main(items, None, "--check-wot")
+            previous = json.loads((self.repo / shared.PLAN).read_text())
+            self.assertEqual(previous["game_version"], target)
+            self.assertEqual(previous["version"], "1.2.2")
+            self.assertEqual(previous["release_id"], baseline["id"])
+            self.assertEqual(shared.refreshes_prerelease(previous), baseline["prerelease"])
+            self.assertEqual(len(self.writes), 1)
+            self.assertIn("POST", self.writes[0][0])
+
+            self.git(["git", "switch", "--detach", "main"])
+            commands = self.propose_main(items, previous, "--check-wot")
+            self.assertEqual(commands, [])
+            self.assertEqual(len(self.writes), 1)
+
+            self.git(["git", "switch", "main"])
+            self.commit("docs: update the readme", {"README.md": "Documentation."})
+            source = self.git(["git", "rev-parse", "HEAD"])
+            self.git(["git", "push", "origin", "main"])
+            self.git(["git", "switch", "--detach", source])
+            self.propose_main(items, previous)
+            self.assertEqual(json.loads((self.repo / shared.PLAN).read_text()), dict(previous, source=source))
+            self.assertEqual(len(self.prs), 1)
+            self.assertEqual(len(self.writes), 2)
+            self.assertIn("PATCH", self.writes[1][0])
+        self.assertEqual(newer_target.call_args_list, [
+            call(shared.REPOSITORY, baseline, build_release.GAME_VERSION),
+            call(shared.REPOSITORY, baseline, target),
+        ])

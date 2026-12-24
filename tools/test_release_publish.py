@@ -11,7 +11,7 @@ import build_release
 import release_publish as publisher
 import release_state as shared
 import release as manual
-from test_release_plan import BASE, COMMIT, planned, released
+from test_release_plan import BASE, COMMIT, ReleasePRRepository, planned, released
 from test_garage_packaging import write_bundle
 
 
@@ -327,6 +327,24 @@ class ReleasePublicationTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "stale"):
             publisher.validate_checkout(planned(), stale)
+
+
+class GitReleasePublicationTests(ReleasePRRepository, unittest.TestCase):
+    def test_checkout_accepts_the_merged_plan_and_rejects_later_documentation(self):
+        self.commit("fix(#1): mod change")
+        source = self.git(["git", "rev-parse", "HEAD"])
+        self.git(["git", "push", "origin", "main"])
+        self.git(["git", "switch", "--detach", source])
+        self.propose_main([released()])
+        plan = json.loads((self.repo / shared.PLAN).read_text())
+        with self.assertRaises(RuntimeError):
+            publisher.validate_checkout(plan, self.git)
+        self.git(["git", "push", "origin", "HEAD:main"])
+        self.assertEqual(publisher.validate_checkout(plan, self.git), self.git(["git", "rev-parse", "HEAD"]))
+        self.commit("docs: update the readme after review", {"README.md": "Unreviewed documentation."})
+        self.git(["git", "push", "origin", "HEAD:main"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            publisher.validate_checkout(plan, self.git)
 
 
 if __name__ == "__main__":

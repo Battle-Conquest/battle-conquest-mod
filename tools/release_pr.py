@@ -4,7 +4,7 @@ import base64
 import json
 import os
 
-from build_release import GAME_VERSION
+from build_release import GAME_VERSION, release_input_paths
 from client_watch import newer_target
 from release import SUBJECT, TOLD
 from release_state import (BRANCH, PLAN, REPO, REPOSITORY, api, choose, game_number, notes,
@@ -34,8 +34,11 @@ def proposal(published, git=run, prerelease_version=None, game_version=GAME_VERS
                                    ":(exclude)CHANGELOG.md", ":(exclude)" + PLAN]) for candidate in history)
         if not integrated:
             raise ValueError("merge the published release's source changes into main before refreshing it")
-    if game_version == GAME_VERSION and not git(["git", "diff", "--name-only", base, source]):
-        return None
+    if game_version == GAME_VERSION:
+        # Treat both sides of a rename as independent package inputs.
+        changes = git(["git", "diff", "--name-only", "--no-renames", base, source, "--", *release_input_paths()])
+        if not changes:
+            return None
     if baseline["tag_name"] != "v" + version and any(item["tag_name"] == "v" + version for item in published):
         raise ValueError("the next version already exists; finish or remove its draft first")
     plan = dict(version=version, prerelease=True, source=source, game_version=game_version,
