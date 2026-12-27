@@ -104,7 +104,7 @@ def check_site_browser():
             sys.modules[name] = package
     session = runtime.Session(1465)
     account = type('Account', (object,), {'account': '123', 'live_account': '123'})()
-    places = type('Places', (object,), {'current': None})()
+    places = type('Places', (object,), {'current': None, 'linked': False})()
     panel = type('Panel', (object,), {'close': lambda self: None})()
     view = garage_display.Displays(session, account, places, None, panel, preferences=object())
     view.garage = type('Garage', (object,), {'ready': lambda self: True})()
@@ -135,7 +135,7 @@ def check_site_browser():
     garage_display.at_garage = garage_display.garage_ready = lambda: True
     site_link.open_url = external.append
     notices.push = lambda text, warning=False: warnings.append(text)
-    handler, owned, _, _, _, _ = _notices()
+    handler, owned, _, _, _, _ = _notices(places=places)
     handler._garage = lambda: True
     home = 'https://battle-conquest.eu/'
     try:
