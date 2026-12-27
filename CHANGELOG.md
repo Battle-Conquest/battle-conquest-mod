@@ -9,6 +9,19 @@ Testing prerelease. In-game acceptance remains pending.
 - Ignorer les changements hors paquet dans les propositions de prérelease
 - Repenser la fenêtre Détails et la limiter au garage
 
+### Installation and Battle History
+
+For manual installation or updates, download the full
+`battle-conquest-mod_<version>.zip`. Close World of Tanks and
+[extract the ZIP into your game folder](README.md#install). It includes
+Battle-Conquest and OpenWG Gameface 1.2.2, which the integrated garage card
+requires. The standalone Battle-Conquest `.wotmod` does not include Gameface.
+
+**Battle History** is available in the garage when a supported mod settings
+menu is already installed. The menu is separate from the Battle-Conquest ZIP.
+You can link your account from the garage notification and send battle results
+without that menu.
+
 ## 1.3.5
 
 Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
@@ -62,7 +75,10 @@ See the [installation guide](https://github.com/Battle-Conquest/battle-conquest-
 
 ### Changes in this build
 
-- Add sent battle history to mod settings
+- Add **Battle History** to mod settings in the garage. It requires an already
+  installed, supported mod settings menu, which is separate from the
+  Battle-Conquest ZIP. Account linking from the garage notification and battle
+  reporting work without that menu.
 - Check the live account before every battle batch
 - Keep account and link parameters out of login logs
 - Explain battle delivery before account linking
