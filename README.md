@@ -19,16 +19,17 @@ Not affiliated with Wargaming.net. Derived from
    Wargaming-approved version or from the
    [latest GitHub release](https://github.com/Battle-Conquest/battle-conquest-mod/releases/latest).
    The site shows both versions when available, including during WGMods review.
-   The current ZIP includes the Battle-Conquest WOTMOD and OpenWG Gameface 1.2.2
-   with its licence. The integrated garage card requires Gameface from version
-   **1.2.1** onward. Older approved versions can have different requirements.
-   The standalone Battle-Conquest `.wotmod` does not include Gameface. Without
-   Gameface, the detailed garage window serves as the fallback.
+   The current ZIP contains the Battle-Conquest and OpenWG Gameface 1.2.2
+   `.wotmod` packages, with the Gameface licence. Gameface is a separate file inside
+   the ZIP and is required by the integrated garage card from version **1.2.1**
+   onward. Older approved versions can have different requirements. If you use
+   the standalone Battle-Conquest `.wotmod` without Gameface, the detailed garage
+   window serves as the fallback.
 
    In `mods/x.x.x.x/`, `x.x.x.x` is your installed World of Tanks version.
    Close the game and check the ZIP's version folder under `mods/`. When it
    matches your installed version, extract the complete ZIP into your World of
-   Tanks folder.
+   Tanks folder to install both packages in one step.
    If the ZIP still targets an older version, extract it to a temporary folder.
    Copy the Battle-Conquest WOTMOD into your current `mods/x.x.x.x/` folder and
    keep one copy there. If the ZIP includes OpenWG, keep its WOTMOD under
@@ -53,8 +54,8 @@ and [install it for your game version](#install).
 Keep one Battle-Conquest package in the current game folder. The shared
 dependency is exactly
 `mods/<game version>/net.openwg/net.openwg.gameface_1.2.2.wotmod` (MIT); both its
-Python module and JavaScript libraries are inside that file. It is included in
-the **ZIP**, not inside `eu.battle-conquest_<version>.wotmod`.
+Python module and JavaScript libraries are inside that file. The **ZIP** contains
+it alongside `eu.battle-conquest_<version>.wotmod`.
 
 If another mod already installed the same OpenWG version at this path, keep
 one copy there; do not also install it at the root of the version folder.
