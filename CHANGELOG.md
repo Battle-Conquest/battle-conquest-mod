@@ -12,12 +12,15 @@ Testing prerelease. In-game acceptance remains pending.
 ### Installation and Battle History
 
 For manual installation or updates, download the full
-`battle-conquest-mod_<version>.zip`. Close World of Tanks and
-[extract the ZIP into your game folder](README.md#install). This installs both
-`.wotmod` packages in one step. The ZIP contains Battle-Conquest and the separate
-OpenWG Gameface 1.2.2 package required by the integrated garage card. With the
-standalone Battle-Conquest `.wotmod` and no Gameface package, the detailed
-garage window serves as the fallback.
+`battle-conquest-mod_<version>.zip` and close World of Tanks. When updating,
+remove the previous Battle-Conquest `.wotmod` and keep
+`mods/configs/battle_conquest/`.
+[Install the ZIP for your game version](https://github.com/Battle-Conquest/battle-conquest-mod/blob/main/README.md#install).
+When the game version matches the ZIP, extracting it into your game folder
+installs both `.wotmod` packages in one step. The ZIP contains Battle-Conquest
+and the separate OpenWG Gameface 1.2.2 package required by the integrated
+garage card. With the standalone Battle-Conquest `.wotmod` and no Gameface
+package, the detailed garage window serves as the fallback.
 
 **Battle History** is available in the garage when a supported mod settings
 menu is already installed. The menu is separate from the Battle-Conquest ZIP.
