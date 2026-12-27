@@ -15,10 +15,17 @@ def layout(self):
     self.header.height = 64 if self.collapsed else 108
     place(self.title, 16, 10)
     self.accent.width, self.accent.height = width, 3
-    self.fold_button.width, self.fold_button.height = (112 if width >= 390 else 36), 32
+    self.fold_button.width, self.fold_button.height = (112 if width >= 450 else 36), 32
     place(self.fold_button, width - 56 - self.fold_button.width, 6)
     fold = u'Expand' if self.collapsed else u'Collapse'
-    caption(self.fold_button, self.fold_label, fold if width >= 390 else u'+' if self.collapsed else u'-')
+    caption(self.fold_button, self.fold_label, fold if width >= 450 else u'+' if self.collapsed else u'-')
+    self.site_button.width, self.site_button.height = 60, 32
+    site_x = self.fold_button.position[0] - 68
+    place(self.site_button, site_x, 6)
+    caption(self.site_button, self.site_label, u'Site')
+    self.title.text = u'BATTLE-CONQUEST'
+    if text_pixels(self.title)[0] + 24 > site_x:
+        self.title.text = u'BC'
     self.close_button.width, self.close_button.height = 36, 32
     place(self.close_button, width - 48, 6)
     caption(self.close_button, self.close_label, u'\u00d7')
@@ -28,10 +35,12 @@ def layout(self):
     title = clean(selected['title'], 256) if selected else tr(u'Choose an objective')
     self.picker.fit(self.selection, title, self.selector.width - 48)
     place(self.selection, 10, 5)
+    title_right = self.title.position[0] + text_pixels(self.title)[0]
+    grip_x = width / 2 - 18
     for index, line in enumerate(self.grip):
-        line.visible = width >= 480
         line.width, line.height = 36, 2
-        place(line, width / 2 - 18, 19 + index * 5)
+        line.visible = title_right + 8 <= grip_x and grip_x + line.width + 8 <= site_x
+        place(line, grip_x, 19 + index * 5)
     for index, stroke in enumerate(self.arrow):
         stroke.width, stroke.height = 2, 3
         y = abs(5 - index)

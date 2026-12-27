@@ -28,19 +28,23 @@ function buttonText(button, text) { button.firstChild.textContent = text; }
 const heading = node('div', 'BattleConquestGarage_heading', root);
 node('strong', 'BattleConquestGarage_brand', heading, 'BC');
 const title = node('strong', 'BattleConquestGarage_title', heading, 'Battle-Conquest');
-const settings = node('button', 'BattleConquestGarage_settings', heading);
-// The garage font does not reliably include the Unicode gear glyph.
-const gear = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-gear.setAttribute('viewBox', '0 0 24 24');
-gear.setAttribute('aria-hidden', 'true');
-gear.setAttribute('focusable', 'false');
-const gearShape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-gearShape.setAttribute('d', 'M9 2h6l1 4 3-1 3 5-3 2 3 2-3 5-3-1-1 4H9l-1-4-3 1-3-5 3-2-3-2 3-5 3 1z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0');
-// Use a literal fill: Gameface can render inherited control colours as black.
-gearShape.setAttribute('fill', '#e6e2d8');
-gearShape.setAttribute('fill-rule', 'evenodd');
-gear.appendChild(gearShape);
-settings.appendChild(gear);
+// The garage font lacks some glyphs and Gameface can render inherited colours as black.
+function iconButton(name, path) {
+    const button = node('button', 'BattleConquestGarage_icon BattleConquestGarage_' + name, heading);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    shape.setAttribute('d', path);
+    shape.setAttribute('fill', '#e6e2d8');
+    shape.setAttribute('fill-rule', 'evenodd');
+    svg.appendChild(shape);
+    button.appendChild(svg);
+    return button;
+}
+const website = iconButton('website', 'M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22 M3.06 11A9 9 0 0 1 8 3.94Q6.2 7 6 11Z M8 11Q8.4 5 12 3Q15.6 5 16 11Z M18 11Q17.8 7 16 3.94A9 9 0 0 1 20.94 11Z M3.06 13H6Q6.2 17 8 20.06A9 9 0 0 1 3.06 13Z M8 13H16Q15.6 19 12 21Q8.4 19 8 13Z M18 13H20.94A9 9 0 0 1 16 20.06Q17.8 17 18 13Z');
+const settings = iconButton('settings', 'M9 2h6l1 4 3-1 3 5-3 2 3 2-3 5-3-1-1 4H9l-1-4-3 1-3-5 3-2-3-2 3-5 3 1z M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0');
 const close = node('button', '', heading, '\u00d7');
 const content = node('div', 'BattleConquestGarage_content', root);
 const notice = node('p', '', content);
@@ -101,6 +105,7 @@ function action(button, callback) {
 }
 action(close, () => { hideOptions(); root.style.display = 'none'; releaseColumn(); send('close'); });
 action(settings, () => send('settings'));
+action(website, () => { hideOptions(); send('website'); });
 action(details, () => send('details'));
 action(reload, () => send('reload'));
 action(link, () => send(state.running ? 'cancel' : 'link'));
@@ -282,6 +287,8 @@ function render(data) {
     options.setAttribute('lang', data.language || 'en');
     root.style.display = data.shown ? '' : 'none';
     settings.setAttribute('aria-label', label('Settings')); settings.title = label('Settings');
+    website.setAttribute('aria-label', label('Open Battle-Conquest in game'));
+    website.title = label('Open Battle-Conquest in game');
     close.setAttribute('aria-label', label('Close')); close.title = label('Close');
     buttonText(link, label(data.running ? 'Cancel' : 'Link my account'));
     link.style.display = data.linked ? 'none' : '';

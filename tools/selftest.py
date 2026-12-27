@@ -35,6 +35,7 @@ from checks.catalog_tester import check_catalog_tester
 from checks.common import REPO, check, render_stub
 from checks.tournament_tracking import check_tournament_tracking
 from checks.garage_history import check_garage_history
+from checks.site_browser import check_site_browser
 from checks.quest_garage import check_quest_garage, check_quest_garage_age, check_quest_garage_panel, check_quest_garage_platoon
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
@@ -186,6 +187,7 @@ def main():
         check_catalog_tester()
         check_session_patches()
         check_garage_displays()
+        check_site_browser()
         check_garage_fallback_startup()
         check_garage_fallback_transitions()
         check_garage_fallback_restart()

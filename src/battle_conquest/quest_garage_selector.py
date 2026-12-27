@@ -119,6 +119,7 @@ def bind_actions(panel, editable, busy, editing, choosing):
     enabled = [editable, True, True, not busy]
     panel.disabled = set(id(node) for node, ok in zip(panel.buttons, enabled) if not ok)
     panel.actions = [(panel.fold_button, panel.toggle), (panel.close_button, panel.dismiss),
+                     (panel.site_button, panel.open_site),
                      (panel.selector, lambda: toggle(panel))] + list(zip(panel.buttons, callbacks))
     panel.styles = dict((id(node), 'disabled' if not ok else 'primary' if index == 0 else 'button')
                         for index, (node, ok) in enumerate(zip(panel.buttons, enabled)))

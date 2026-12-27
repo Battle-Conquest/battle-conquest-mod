@@ -70,6 +70,8 @@ class Panel(object):
         self.arrow = [surface(self.selector, 'arrow%d' % i, 'accent') for i in range(11)]
         self.fold_button = surface(self.header, 'fold', 'button')
         self.fold_label = label(self.fold_button, 'caption')
+        self.site_button = surface(self.header, 'site', 'button')
+        self.site_label = label(self.site_button, 'caption')
         self.close_button = surface(self.header, 'close', 'button')
         self.close_label = label(self.close_button, 'caption')
         self.region = surface(self.root, 'content')
@@ -401,7 +403,8 @@ class Panel(object):
         self.content = self.hovered = None
         self.root = self.title = self.body = self.drag = self.pressed = None
         self.buttons, self.button_labels, self.actions = [], [], []
-        for name in ('header', 'accent', 'subtitle', 'selector', 'selection', 'arrow', 'grip', 'fold_button', 'fold_label', 'close_button', 'close_label', 'region', 'input_box', 'input_label', 'footer', 'status_dot', 'track', 'thumb'):
+        for name in ('header', 'accent', 'subtitle', 'selector', 'selection', 'arrow', 'grip', 'fold_button', 'fold_label',
+                     'site_button', 'site_label', 'close_button', 'close_label', 'region', 'input_box', 'input_label', 'footer', 'status_dot', 'track', 'thumb'):
             setattr(self, name, None)
         self.attached = False
         if root is not None and attached:

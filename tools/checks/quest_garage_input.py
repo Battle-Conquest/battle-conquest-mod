@@ -26,6 +26,8 @@ def check_quest_garage_input():
     directory = tempfile.mkdtemp(prefix='bc-garage-input-')
     ownership = Session(958)
     panel = Panel(None, store=os.path.join(directory, 'panel.json'))
+    visits = []
+    panel.open_site = lambda: visits.append('site')
     try:
         panel.visible(True)
         in_garage = [True]
@@ -90,9 +92,15 @@ def check_quest_garage_input():
         check('the dashboard pins the objective and reload, reserving editor buttons for drafts',
               panel.root.textureName.endswith('/panel.dds') and panel.header.textureName.endswith('/header.dds')
               and panel.selector.visible and [b.visible for b in panel.buttons] == [False, False, False, True])
+        click(panel.site_button, release=(1, 1))
+        click(panel.site_button)
+        check('Site opens once on release inside the button without dragging or polling',
+              visits == ['site'] and not transport.sent and panel.drag is None)
         click(panel.fold_button)
         check('the Collapse button keeps only the header visible',
               panel.collapsed and panel.root.height == 64 and not panel.region.visible and not any(b.visible for b in panel.buttons))
+        click(panel.site_button)
+        check('the collapsed header still opens the site', visits == ['site', 'site'])
         click(panel.fold_button)
         check('Expand restores the content and controls', not panel.collapsed and panel.region.visible)
         x, y = center(panel.selector)

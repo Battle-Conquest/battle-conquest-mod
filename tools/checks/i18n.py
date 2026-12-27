@@ -80,9 +80,23 @@ def check_i18n():
               any(u'Cup' in row and u'En attente' in row for row in texts(panel.content.node)))
         quest_garage_selector.toggle(panel)
         garage.data = quest
-        for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
+        # The fold button also grows when the panel has room for its full label.
+        for width, height, show_grip in ((320, 480, False), (404, 640, False), (416, 640, False),
+                                         (443, 640, False), (480, 640, True), (490, 640, False),
+                                         (1280, 720, True), (1920, 1080, True), (2560, 1440, True)):
             resolution[:] = width, height
             panel.render(garage)
+            title_right = panel.title.position[0] + panel.title.stringDimensions(panel.title.text)[0]
+            check('Site fits between the title and folding controls in %sx%s' % (width, height),
+                  panel.site_label.text == u'Site' and not panel.site_label.clipped()
+                  and title_right < panel.site_button.position[0]
+                  and panel.site_button.position[0] + panel.site_button.width < panel.fold_button.position[0])
+            check('the grip leaves the title and Site clear at %s px' % width,
+                  (width == 320 or panel.title.text == u'BATTLE-CONQUEST')
+                  and all(line.visible == show_grip for line in panel.grip)
+                  and all(title_right + 8 <= line.position[0]
+                          and line.position[0] + line.width + 8 <= panel.site_button.position[0]
+                          for line in panel.grip if line.visible))
             check('French buttons remain readable in %sx%s' % (width, height),
                   all(not caption.clipped() for caption in panel.button_labels) and not panel.fold_label.clipped())
         panel.edit()
