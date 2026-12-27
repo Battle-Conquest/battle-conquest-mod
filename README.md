@@ -14,33 +14,33 @@ Not affiliated with Wargaming.net. Derived from
 
 1. Link your Wargaming account on [battle-conquest.eu](https://battle-conquest.eu)
    first: until it is, every battle the mod sends is refused.
-2. Get the **Wargaming-approved version** from the
-   [Battle-Conquest listing on WGMods](https://wgmods.net/8053/). Download the
-   complete archive or use the WGMods application with all supplied dependencies.
-   For versions **1.2.1 and later**, the integrated card requires the shared OpenWG
-   Gameface package described below. Older approved versions can have different
-   requirements.
-   For the very latest version, download `battle-conquest-mod_<version>.zip`
-   from the [latest GitHub release](https://github.com/Battle-Conquest/battle-conquest-mod/releases/latest).
-   This ZIP includes the Battle-Conquest WOTMOD, the pinned OpenWG Gameface
-   WOTMOD in the shared `net.openwg/` subfolder, and its licence. The site shows
-   both versions when available, including during WGMods review.
+2. For manual installation, download the **full `battle-conquest-mod_<version>.zip`**
+   from the [Battle-Conquest listing on WGMods](https://wgmods.net/8053/) for the
+   Wargaming-approved version or from the
+   [latest GitHub release](https://github.com/Battle-Conquest/battle-conquest-mod/releases/latest).
+   The site shows both versions when available, including during WGMods review.
+   The current ZIP contains the Battle-Conquest and OpenWG Gameface 1.2.2
+   `.wotmod` packages, with the Gameface licence. Gameface is a separate file inside
+   the ZIP and is required by the integrated garage card from version **1.2.1**
+   onward. Older approved versions can have different requirements. If you use
+   the standalone Battle-Conquest `.wotmod` without Gameface, the detailed garage
+   window serves as the fallback.
 
    In `mods/x.x.x.x/`, `x.x.x.x` is your installed World of Tanks version.
    Close the game and check the ZIP's version folder under `mods/`. When it
    matches your installed version, extract the complete ZIP into your World of
-   Tanks folder.
+   Tanks folder to install both packages in one step.
    If the ZIP still targets an older version, extract it to a temporary folder.
    Copy the Battle-Conquest WOTMOD into your current `mods/x.x.x.x/` folder and
    keep one copy there. If the ZIP includes OpenWG, keep its WOTMOD under
    `mods/x.x.x.x/net.openwg/`. Leave `mods/configs/battle_conquest/` in place.
    A folder change alone does not need a new mod release. Changes to the game's
    APIs may still require a mod fix.
-3. Start the game. The garage card and notification explain what linking enables.
-   Click **Link my account** to confirm in your browser. Once confirmed, the mod
-   sends results from the garage for the modes the site tracks. Pausing in the
-   mod settings preserves reports already queued. Without the settings menu,
-   you can revoke access on [your mod page](https://battle-conquest.eu/my-mod).
+3. Start the game. In the garage notification, click **Link my account** and
+   confirm in your browser. Once confirmed, the mod sends results from the
+   garage for the modes the site tracks. Pausing in the mod settings preserves
+   reports already queued. You can revoke access on
+   [your mod page](https://battle-conquest.eu/my-mod).
 4. Play. Battles leave from the garage shortly after they end, including those
    whose results screen you never opened.
 
@@ -54,8 +54,8 @@ and [install it for your game version](#install).
 Keep one Battle-Conquest package in the current game folder. The shared
 dependency is exactly
 `mods/<game version>/net.openwg/net.openwg.gameface_1.2.2.wotmod` (MIT); both its
-Python module and JavaScript libraries are inside that file. It is included in
-the **ZIP**, not inside `eu.battle-conquest_<version>.wotmod`.
+Python module and JavaScript libraries are inside that file. The **ZIP** contains
+it alongside `eu.battle-conquest_<version>.wotmod`.
 
 If another mod already installed the same OpenWG version at this path, keep
 one copy there; do not also install it at the root of the version folder.
@@ -140,16 +140,17 @@ This optional check reads local sources and never downloads or vendors that mod.
 Real WoT rendering, Gameface input, Unicum coexistence and return from battle
 still require in-game acceptance; browser and Python fakes do not replace it.
 
-Optional. With [modsSettingsApi](https://github.com/izeberg/modssettingsapi)
-and [modsListApi](https://gitlab.com/wot-public-mods/mods-list) installed (most
-modpacks carry them; this mod does not ship them), Battle-Conquest has an entry
-in the mods list (the icon at the top of the garage) that opens this page:
+**Battle History** is available in the garage through the Battle-Conquest
+settings page when a supported mod settings menu is already installed. This
+menu is separate from the Battle-Conquest ZIP. If your setup already provides
+a supported menu, no additional installation is needed.
 
 | Line | What it says or does |
 |---|---|
 | Account | linked, not linked, or waiting for you to confirm in the browser; **Link**, **Unlink** or **Cancel** |
 | Sending | the modes the site scores, or *paused* |
-| Your battles on the site | **Open** shows your page on the site, where a link is revoked |
+| **Sending → Battle history → Open** | opens a local garage window with up to 10 recent battles for the current account that the site has confirmed. Pending reports are excluded. |
+| Your battles on the site | **Open** shows your battles in your browser, where you can also revoke access |
 | Last sent | when the last batch left this session, and what the site made of it |
 | Waiting to be sent | battles of the account logged in still in the queue |
 | Mod updates | installed version and the latest approved version on WGMods |
@@ -157,9 +158,9 @@ in the mods list (the icon at the top of the garage) that opens this page:
 The page's own box (enabled) pauses sending: battles played meanwhile are not
 kept. **Unlink** forgets the current account's key; other accounts and queued reports are preserved. Revoke it on the site too.
 
-Without those two mods there is no page, and nothing is lost but pausing and
-unlinking from the game: the garage notification links the game, and a key is
-revoked from your page on the site, after which the mod forgets it by itself.
+You can link your account from the garage notification and send battle results
+without a settings menu. Click **Link my account** and confirm in your browser.
+You can revoke access on [your mod page](https://battle-conquest.eu/my-mod).
 At startup the mod checks any saved key with the site. A revoked key is removed
 and the garage offers **Link my account** again. If the site is temporarily
 unreachable, the saved link is kept and checked again later.
