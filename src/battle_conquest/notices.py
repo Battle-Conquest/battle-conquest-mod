@@ -24,11 +24,13 @@ import logging
 from battle_conquest.i18n import tr, variants
 
 from battle_conquest import mod_updates
+from battle_conquest.site_browser import HOME
 from battle_conquest.report_sender import at_garage
 
 _logger = logging.getLogger('battle_conquest.notices')
 
 ACTION = 'battle_conquest.link'
+EXTERNAL_SITE = 'battle_conquest.open_site_external'
 
 # After the garage first shows an account: the notification centre is built
 # with the garage, and a message pushed in the same frame can be lost.
@@ -117,6 +119,14 @@ def _actions_handlers():
     return NotificationsActionsHandlers
 
 
+def site_unavailable():
+    if _actions_handlers() is not None:
+        action = u'<a href="event:%s">%s</a>' % (EXTERNAL_SITE, tr(u'Open in external browser'))
+    else:
+        action = tr(u'Open %s in your browser.') % HOME
+    push(u'%s%s %s' % (PREFIX, tr(u'Unable to open the site in game.'), action), warning=True)
+
+
 class Notices(object):
 
     def __init__(self, session, site, destinations, account, page=None, push=push, garage=at_garage):
@@ -166,6 +176,14 @@ class Notices(object):
             if name == mod_updates.ACTION:
                 from battle_conquest.site_link import open_url
                 open_url(mod_updates.WGMODS_URL)
+                return None
+            if name == EXTERNAL_SITE:
+                if self._garage():
+                    from battle_conquest.site_link import open_url
+                    try:
+                        open_url(HOME)
+                    except Exception:
+                        self._push(tr(u'Open %s in your browser.') % HOME, warning=True)
                 return None
             return original(handlers, *args, **kwargs)
 

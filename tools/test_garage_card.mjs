@@ -30,6 +30,7 @@ try {
             // A periodic heartbeat can land between a click and its assertion.
             window.lastAction = () => commands.filter(item => item.action !== 'ready').at(-1);
             const labels = language === 'fr' ? {'Details': 'Détails', 'Close': 'Fermer', 'Settings': 'Réglages',
+                'Open Battle-Conquest in game': 'Ouvrir Battle-Conquest en jeu',
                 'Account: confirm in your browser': 'Compte : confirmez dans le navigateur',
                 'Choose a quest': 'Choisir une quête', 'Link my account': 'Lier mon compte', 'MOD ESTIMATE': 'MOD (indicatif)',
                 'Reload': 'Actualiser'} : {};
@@ -53,10 +54,18 @@ try {
             return [style.backgroundColor, style.fontSize, style.fontWeight, el.classList.contains('Card_ab12')];
         }), ['rgba(23, 23, 23, 0.95)', '16px', '400', false]);
         const settings = card.getByRole('button', {name: language === 'fr' ? 'Réglages' : 'Settings', exact: true});
+        const siteLabel = language === 'fr' ? 'Ouvrir Battle-Conquest en jeu' : 'Open Battle-Conquest in game';
+        const website = card.getByRole('button', {name: siteLabel, exact: true});
+        assert.equal(await website.getAttribute('title'), siteLabel);
+        assert.equal(await website.locator('svg[aria-hidden="true"] path').count(), 1);
+        assert.ok(await card.locator('.BattleConquestGarage_heading').evaluate(el => el.scrollWidth <= el.clientWidth));
+        await website.click();
+        assert.deepEqual(await page.evaluate(() => lastAction()), {action: 'website', selection: '', scope: 'A'});
         assert.equal(await settings.locator('svg[aria-hidden="true"] path').count(), 1);
         const titleColor = await card.locator('.BattleConquestGarage_title').evaluate(el => getComputedStyle(el).color);
         assert.equal(titleColor, 'rgb(230, 226, 216)');
         assert.equal(await settings.locator('svg path').evaluate(el => getComputedStyle(el).fill), titleColor);
+        assert.equal(await website.locator('svg path').evaluate(el => getComputedStyle(el).fill), titleColor);
         await settings.click();
         assert.equal(await page.evaluate(() => lastAction().action), 'settings');
         const info = card.getByText(await page.evaluate(() => payload.link_info), {exact: true});
@@ -76,6 +85,12 @@ try {
             criteria: Array.from({length: 9}, (_, i) => ({label: `Objective ${i}`, target: 100,
                 values: i === 0 ? {official: '20 + ?', estimate: 'Unavailable'} : {official: i === 1 ? '100 (+25)' : String(i)}}))}));
         await page.waitForFunction(() => document.querySelectorAll('.BattleConquestGarage_metric').length === 9);
+        await settings.focus();
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await website.evaluate(el => document.activeElement === el && getComputedStyle(el).borderTopColor),
+            'rgb(234, 197, 110)');
+        await page.keyboard.press('Enter');
+        assert.equal(await page.evaluate(() => lastAction().action), 'website');
         assert.ok(await info.isHidden());
         assert.equal(await card.locator('script').count(), 0);
         assert.match(await card.textContent(), /20 \+ \?/);
