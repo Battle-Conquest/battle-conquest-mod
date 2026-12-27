@@ -29,18 +29,38 @@ def load_browser(ready):
     load()
 
 
-def remove_browser(controller, browser_id):
+def browser_window(browser_id):
+    from gui.Scaleform.daapi.settings.views import VIEW_ALIAS
+    from gui.Scaleform.framework.entities.View import ViewKey
+    from gui.shared.utils.functions import getViewName
+    from helpers import dependency
+    from skeletons.gui.app_loader import IAppLoader
+
+    alias = VIEW_ALIAS.BROWSER_WINDOW_MODAL
+    return dependency.instance(IAppLoader).getApp(), ViewKey(alias, getViewName(alias, browser_id))
+
+
+def remove_browser(controller, browser_id, logger=_logger, window=browser_window):
+    # A pending Scaleform window cannot receive hideWebBrowser yet. Cancel
+    # only our load before its component tries to bind a deleted browser.
+    try:
+        if controller.getBrowser(browser_id) is not None:
+            app, key = window(browser_id)
+            if app.loaderManager.isViewLoading(key):
+                app.loaderManager.cancelLoading(key)
+    except Exception:
+        logger.debug('could not cancel the site window load')
     try:
         if controller.getBrowser(browser_id) is not None:
             from gui.shared.event_dispatcher import hideWebBrowser
             hideWebBrowser(browser_id)
     except Exception:
-        _logger.debug('could not hide the site window')
+        logger.debug('could not hide the site window')
     try:
         if controller.getBrowser(browser_id) is not None:
             controller.delBrowser(browser_id)
     except Exception:
-        _logger.warning('could not release the site browser')
+        logger.warning('could not release the site browser')
 
 
 class SiteBrowser(object):
@@ -58,11 +78,12 @@ class SiteBrowser(object):
         attempt = self.attempt = Session(self.session.generation)
         attempt.callback(15.0, self.timeout)
 
-        def ready(controller, browser_id):
-            # The client's asynchronous creation can finish after a reload.
+        # A late result must still release its window after Python 2 clears
+        # this module's globals (including the helper and its logger).
+        def ready(controller, browser_id, release=remove_browser):
             if not attempt.alive:
                 if controller is not None and browser_id is not None:
-                    remove_browser(controller, browser_id)
+                    release(controller, browser_id)
                 return
             if controller is None or browser_id is None:
                 self.fail()
@@ -102,8 +123,16 @@ class SiteBrowser(object):
                 self.fail()
 
     def timeout(self):
-        if not self.loaded:
-            self.fail()
+        # A successful HTTP load only asks Scaleform to open the window.
+        # A view that failed before registration never emits onBrowserDeleted.
+        if self.loaded:
+            try:
+                app, key = browser_window(self.browser_id)
+                if app.containerManager.isViewCreated(key):
+                    return
+            except Exception:
+                _logger.debug('could not verify the site window')
+        self.fail()
 
     def fail(self):
         if self.attempt is not None:

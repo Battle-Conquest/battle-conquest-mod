@@ -193,7 +193,9 @@ class Displays(object):
         elif action == 'details':
             self.switch('details', True)
         elif action == 'website':
-            self.open_site()
+            # The card has its own garage and scope checks in accepts().
+            # Only the floating native panel needs DetailsReady.
+            self.browser.open()
         elif action == 'link':
             self.site.start()
         elif action == 'cancel':
