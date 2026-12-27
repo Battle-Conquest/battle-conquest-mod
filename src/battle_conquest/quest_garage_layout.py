@@ -35,10 +35,12 @@ def layout(self):
     title = clean(selected['title'], 256) if selected else tr(u'Choose an objective')
     self.picker.fit(self.selection, title, self.selector.width - 48)
     place(self.selection, 10, 5)
+    title_right = self.title.position[0] + text_pixels(self.title)[0]
+    grip_x = width / 2 - 18
     for index, line in enumerate(self.grip):
-        line.visible = width / 2 + 26 <= site_x
         line.width, line.height = 36, 2
-        place(line, width / 2 - 18, 19 + index * 5)
+        line.visible = title_right + 8 <= grip_x and grip_x + line.width + 8 <= site_x
+        place(line, grip_x, 19 + index * 5)
     for index, stroke in enumerate(self.arrow):
         stroke.width, stroke.height = 2, 3
         y = abs(5 - index)

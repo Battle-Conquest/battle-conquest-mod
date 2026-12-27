@@ -12,6 +12,27 @@ def fire(event, *args):
         handler(*args)
 
 
+class BrowserClock(FakeBigWorld):
+    """Run next-frame callbacks separately from the browser timeout."""
+
+    def __init__(self):
+        super(BrowserClock, self).__init__()
+        self.immediate = []
+
+    def callback(self, delay, func):
+        handle = super(BrowserClock, self).callback(delay, func)
+        if delay == 0:
+            self.immediate.append(handle)
+        return handle
+
+    def next_frame(self):
+        due, self.immediate = self.immediate, []
+        for handle in due:
+            func = self.pending.pop(handle, None)
+            if func is not None:
+                func()
+
+
 class Windows(object):
     def __init__(self):
         self.containerManager = self.loaderManager = self
@@ -67,7 +88,7 @@ def check_site_browser():
     from battle_conquest.runtime import session as runtime
     from helpers import dependency
 
-    controller, engine = Controller(), FakeBigWorld()
+    controller, engine = Controller(), BrowserClock()
     saved = (dependency.instance, runtime.BigWorld, garage_display.at_garage,
              garage_display.garage_ready, site_link.open_url, notices.push)
     modules = ('skeletons.gui.game_control', 'adisp', 'notification', 'notification.actions_handlers',
@@ -146,10 +167,12 @@ def check_site_browser():
         event = controller.finish()
         fire(event, home, False, 418)
         fire(event, home, False, 418)
-        engine.run_pending()
-        check('allowlist denial offers the external browser once without launching it',
+        engine.next_frame()
+        check('allowlist denial offers the external browser on the next frame without launching it',
               len(warnings) == 1 and 'event:' + notices.EXTERNAL_SITE in warnings[0]
               and not controller.windows and not external)
+        engine.run_pending()
+        check('the timeout cannot repeat the denial notice', len(warnings) == 1 and not external)
         _Handlers().handleAction(None, 1, 2, notices.EXTERNAL_SITE)
         check('only the notification action opens the public home externally', external == [home])
         view.command(payload)
@@ -175,9 +198,11 @@ def check_site_browser():
         event = controller.finish()
         windows.loading.update([('modal', 'modal_6'), ('modal', 'modal_900')])
         fire(event, home, True, 503)
-        engine.run_pending()
-        check('HTTP error cancels only the failed browser window still loading',
+        engine.next_frame()
+        check('HTTP error cancels only the failed window on the next frame',
               len(warnings) == 5 and windows.loading == set([('modal', 'modal_900')]))
+        engine.run_pending()
+        check('the timeout cannot repeat the HTTP error notice', len(warnings) == 5 and external == [home])
         view.command(payload)
         event = controller.finish()
         fire(event, home, True, 200)
