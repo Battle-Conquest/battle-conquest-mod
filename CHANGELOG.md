@@ -27,6 +27,12 @@ menu is already installed. The menu is separate from the Battle-Conquest ZIP.
 You can link your account from the garage notification and send battle results
 without that menu.
 
+### Changes in this build
+
+- Ouvrir Battle-Conquest dans le navigateur du garage
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.5
 
 Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
