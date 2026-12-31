@@ -33,6 +33,16 @@ without that menu.
 
 This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
 
+### Changes in this build
+
+- Ouvrir Battle-Conquest dans le navigateur système
+- Réduire le travail en arrière-plan au garage (lot 1)
+- Reuse objective rows and focus the selected garage option
+- Éviter les sauvegardes de la file pour les doublons déjà enregistrés
+- Alléger la carte du garage et ajouter un mode compact (lot 3)
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.5
 
 Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
