@@ -11,6 +11,7 @@ from checks.report_sender import _Session, _Response
 
 
 def check_quest_garage_input():
+    from battle_conquest import i18n
     from battle_conquest.quest_garage import Garage
     from battle_conquest.quest_garage_input import Input
     from battle_conquest.quest_garage_view import Panel
@@ -111,6 +112,45 @@ def check_quest_garage_input():
         def target(command):
             return next(node for node, name, _, _ in panel.content.targets if name == command)
 
+        i18n.install(ownership, account, places)
+        original_size = resolution[:]
+        choices = [{'key': 'individual:%s' % i, 'title': 'Objective %s' % i, 'status': 'active'}
+                   for i in range(1, 31)]
+        garage.data.update(choices=choices, selected=choices[26])
+        garage.data['config']['selection'] = choices[26]['key']
+        for language in ('fr', 'en'):
+            i18n.accept({'language': language, 'account_id': account.account}, account.account, places.current.secret)
+            for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
+                resolution[:] = width, height
+                panel.render(garage)
+                click(panel.selector)
+                rows = panel.content.targets
+                check('opening reveals the selected objective', panel.content.focus == 'individual:27'
+                      and panel.contains(rows[27][0], center(rows[27][0])) and i18n.locale() == language)
+                node.additions = node.measurements = 0
+                for unused in range(10):
+                    game.handleKeyEvent(event(1, 1, key=keys.KEY_UPARROW))
+                print('Picker %s %dx%d: %d additions, %d measurements' %
+                      (language, width, height, node.additions, node.measurements))
+                check('ten moves reuse the measured rows and reveal the new focus',
+                      node.additions == node.measurements == 0 and panel.content.targets is rows
+                      and panel.content.focus == 'individual:17' and panel.contains(rows[17][0], center(rows[17][0]))
+                      and panel.content.focus_bar.position[1] == rows[17][0].position[1])
+                panel.scroller.wheel(-120)
+                check('scrolling moves only the viewport and scrollbar', node.additions == node.measurements == 0
+                      and panel.content.node.position[1] == -panel.scroll)
+                garage.busy = object()
+                panel.render(garage)
+                game.handleKeyEvent(event(1, 1, key=keys.KEY_DOWNARROW))
+                check('disabled rows ignore navigation and hide their focus marker',
+                      panel.content.focus == 'individual:17' and not panel.content.focus_bar.visible)
+                garage.busy = None
+                panel.render(garage)
+                check('refresh restores the focus marker without replacing stable rows',
+                      panel.content.targets is rows and panel.content.focus_bar.visible)
+                game.handleKeyEvent(event(1, 1, key=keys.KEY_ESCAPE))
+        resolution[:] = original_size
+
         garage.data['choices'] = [
             {'key': 'session:2', 'title': 'Long challenge ' * 10, 'status': 'active'},
             {'key': 'individual:1', 'title': 'First quest', 'status': 'active'}]
@@ -126,7 +166,12 @@ def check_quest_garage_input():
               and not panel.selection.clipped())
         check('an open picker leaves unrelated garage shortcuts alone',
               game.handleKeyEvent(event(1, 1, key=65)) == 'game-key')
+        x, y = center(panel.content.targets[2][0])
+        game.handleMouseEvent(event(x, y))
+        game.handleKeyEvent(event(x, y))
         game.handleKeyEvent(event(1, 1, key=keys.KEY_UPARROW))
+        game.handleKeyEvent(event(x, y, down=False))
+        check('keyboard movement cancels a pending row click', not transport.sent and panel.pressed is None)
         focused = panel.content.targets[1][0]
         check('keyboard focus moves independently of the selection', panel.content.focus == 'individual:1'
               and focused.textureName.endswith('/hover.dds') and panel.content.targets[2][0].textureName.endswith('/primary.dds'))

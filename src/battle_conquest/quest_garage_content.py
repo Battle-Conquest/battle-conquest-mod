@@ -6,6 +6,7 @@ from battle_conquest.quest_garage_text import clean, metric_value, pending_value
 from battle_conquest import tournament_tracking
 from battle_conquest.quest_details import METRICS
 from battle_conquest.i18n import locale, tr
+from battle_conquest.quest_garage_selector import choices, selected_key
 from battle_conquest.quest_garage_widgets import label, place, surface, wrapped
 
 NAMES = {'damage': 'Damage', 'damage_dealt': 'Damage dealt', 'kills': 'Kills',
@@ -238,10 +239,12 @@ class Content(object):
         self.expanded = False
         self.column = 0
         self.focus = None
+        self.focus_bar = None
 
     def clear(self):
         if self.node is not None:
             self.parent.delChild('snapshot')
+        self.focus_bar = None
         self.node = self.key = None
         self.targets = []
         self.target_ids = set()
@@ -263,7 +266,6 @@ class Content(object):
         return node.height + 4
 
     def menu(self, data, width):
-        from battle_conquest.quest_garage_selector import choices, selected_key
         selected = selected_key(data)
         group = None
         for key, category, title in choices(data):
@@ -272,19 +274,21 @@ class Content(object):
                 bar = Card(self.node, 'group%d' % len(self.targets), width, self.height)
                 bar.text(category, 'accent', translate=False)
                 self.height += bar.finish()
-            prefix = u'> ' if key == self.focus else u''
-            if key == selected:
-                prefix += tr(u'Selected') + u' \u00b7 '
+            prefix = tr(u'Selected') + u' \u00b7 ' if key == selected else u''
             self.height += self.button('select', prefix + title, width,
                                        role='primary' if key == selected else 'button', option=key)
+        # A movable marker keeps even tightly wrapped titles independent of focus.
+        self.focus_bar = surface(self.node, 'focusBar', 'accent')
+        self.focus_bar.width = 4
 
     def render(self, data, width):
-        shown = dict((name, data.get(name)) for name in
-                     ('selected', 'criteria', 'players', 'language', 'battle_feedback', 'tracking', 'pending_progress'))
-        shown['mode'] = data.get('config', {}).get('mode')
         if self.focus is not None:
-            shown = dict((name, data.get(name)) for name in ('choices', 'selected', 'config'))
-        key = (json.dumps(shown, sort_keys=True), width, locale(), self.focus, self.expanded, self.column)
+            shown = {'choices': data.get('choices'), 'selection': selected_key(data)}
+        else:
+            shown = dict((name, data.get(name)) for name in
+                         ('selected', 'criteria', 'players', 'language', 'battle_feedback', 'tracking', 'pending_progress'))
+            shown['mode'] = data.get('config', {}).get('mode')
+        key = (json.dumps(shown, sort_keys=True), width, locale(), self.expanded, self.column)
         if key == self.key:
             return False
         self.clear()

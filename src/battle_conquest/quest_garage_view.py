@@ -208,8 +208,10 @@ class Panel(object):
             selector.reveal(self)
         self.restyle()
 
-    def restyle(self):
-        for node, action in self.actions:
+    def restyle(self, nodes=None):
+        if nodes is None:
+            nodes = (node for node, action in self.actions)
+        for node in nodes:
             role = self.styles.get(id(node), 'button')
             active = self.pressed[0] if self.pressed else self.hovered
             if node is active and id(node) not in self.disabled:

@@ -42,9 +42,8 @@ try {
             const rect = el.getBoundingClientRect();
             return rect.top >= 0 && rect.bottom <= innerHeight;
         }));
-        await page.keyboard.press('ArrowDown');
-        assert.equal(await page.getByRole('option').nth(1).evaluate(el => el === document.activeElement), true);
-        for (let index = 0; index < 39; index++) await page.keyboard.press('ArrowDown');
+        assert.ok(await page.getByRole('option').nth(17).evaluate(el => el === document.activeElement));
+        for (let index = 17; index < 40; index++) await page.keyboard.press('ArrowDown');
         assert.equal(await page.getByRole('option').last().evaluate(el => el === document.activeElement), true);
         await page.keyboard.press('Enter');
         assert.equal(await page.evaluate(() => commands.at(-1).selection), 'tile:8');
