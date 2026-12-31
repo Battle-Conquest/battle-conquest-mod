@@ -165,19 +165,19 @@ def check_garage_website():
         check('stale cards and unavailable native details cannot open the site', not opened)
 
         view.command(payload)
-        view.garage.ready = lambda: True
-        panel.open_site()
-        check('the card and native details each open the fixed public home in the system browser',
-              opened == [home, home])
+        check('the unlinked card opens the fixed public home in the system browser', opened == [home])
 
         places.current = type('Link', (object,), {'secret': 'a' * 64})()
         view.scope, view.scope_key = 'linked', (123, places.current.secret)
         view.command(payload)
+        check('the old card scope is discarded after linking', opened == [home])
+
+        view.garage.ready = lambda: True
         payload['scope'] = view.scope
         view.command(payload)
         panel.open_site()
-        check('both links still open the public home after linking, with no account or link data',
-              opened == [home] * 4)
+        check('the linked card and native details each open the public home with no account or link data',
+              opened == [home] * 3)
 
         account.live_account = '456'
         view.command(payload)
@@ -186,14 +186,14 @@ def check_garage_website():
         garage_display.at_garage = lambda: False
         view.command(payload)
         panel.open_site()
-        check('account changes and leaving the garage block both links', opened == [home] * 4)
+        check('account changes and leaving the garage block both links', opened == [home] * 3)
 
         garage_display.at_garage = lambda: True
         session.close()
         view.command(payload)
         panel.open_site()
         check('closing the session disables both links and opening the site schedules no work',
-              opened == [home] * 4 and BigWorld.pending == pending and BigWorld.fetched == fetched)
+              opened == [home] * 3 and BigWorld.pending == pending and BigWorld.fetched == fetched)
     finally:
         session.close()
         garage_display.at_garage, garage_display.garage_ready = standing

@@ -91,10 +91,10 @@ the screen space above or below the selector. Only a list too tall for that
 space needs scrolling; the wheel moves down to reveal lower choices. **Details**
 opens and persistently enables the existing comparison window.
 
-Click the **globe** on the garage card or **Site** in the detailed window to
-open **https://battle-conquest.eu/** in your system browser. Both links are
-available before and after linking. To link your account, use **Link my account**
-and confirm in your browser.
+Click the **globe** on the garage card to open **https://battle-conquest.eu/**
+in your system browser, even before linking. The **Site** button in the detailed
+window opens the same page. To link your account, use **Link my account** and
+confirm in your browser.
 
 Install the complete ZIP: it includes the pinned MIT-licensed
 `net.openwg.gameface_1.2.2.wotmod` under `mods/<game version>/net.openwg/` and its
