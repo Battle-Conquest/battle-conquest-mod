@@ -1,9 +1,9 @@
 {
   "version": "1.3.6",
   "prerelease": true,
-  "source": "3efc35bb72d311a5778db1b53f5f35ae0377ee83",
+  "source": "bb82df0565b38c6b3b1e7dc1f96fa1f1f6b6324c",
   "game_version": "2.4.2.2",
   "base_tag": "v1.3.6",
   "release_id": 496222751,
-  "base_ref": "875400293bd6eade9db4441c9a63e2dab7b64ce9"
+  "base_ref": "fc8f449fcf5a1007d3e7466aa1ca22488ba75e57"
 }
