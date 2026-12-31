@@ -2,50 +2,38 @@
 
 ## 1.3.6
 
-Testing prerelease. In-game acceptance remains pending.
+**Testing prerelease for World of Tanks EU 2.4.2.2.** In-game testing is still pending.
+
+**[Download the full ZIP again](https://github.com/Battle-Conquest/battle-conquest-mod/releases/download/v1.3.6/battle-conquest-mod_1.3.6.zip)** if you installed an earlier 1.3.6 build. The version number is unchanged, so the mod cannot alert you to this update.
 
 ### Changes in this build
 
-- Ignorer les changements hors paquet dans les propositions de prérelease
-- Repenser la fenêtre Détails et la limiter au garage
+The local **Battle history** window has been removed from the garage. To review your battles in a browser, open the Battle-Conquest settings and select **Your battles on the site → Open**. The settings page requires a supported mod settings menu, which is separate from the ZIP.
 
-### Installation and account linking
+You can still link your account and send battle results without a settings menu. Select **Link my account** in the garage notification and confirm in your browser. The update keeps pending reports and removes old local history data the next time the mod saves the queue.
 
-For manual installation or updates, download the full
-`battle-conquest-mod_<version>.zip` and close World of Tanks. When updating,
-remove the previous Battle-Conquest `.wotmod` and keep
-`mods/configs/battle_conquest/`.
-[Install the ZIP for your game version](https://github.com/Battle-Conquest/battle-conquest-mod/blob/main/README.md#install).
-When the game version matches the ZIP, extracting it into your game folder
-installs both `.wotmod` packages in one step. The ZIP contains Battle-Conquest
-and the separate OpenWG Gameface 1.2.2 package required by the integrated
-garage card. With the standalone Battle-Conquest `.wotmod` and no Gameface
-package, the detailed garage window serves as the fallback.
+### Garage improvements in 1.3.6
 
-You can link your account from the garage notification and send battle results
-without a mod settings menu. Select **Link my account** and confirm in your browser.
+- The garage card shows progress bars, percentages and amounts left when an objective has a confirmed, comparable total. Pending changes and mod estimates appear separately. A question mark indicates an unknown value.
+- Choose **Compact** beside **Reload** to save space while keeping scores and actions visible. The mod remembers your choice for each account, region and site.
+- The objective menu opens on your selection and groups closed objectives at the end of each category. The redesigned **Details** window stays in the garage and brings together your latest battle, objective progress and player comparisons.
+- The globe on the card and **Site** in Details open Battle-Conquest in your system browser.
+- The garage does less work when the layout or scores stay unchanged. Identical battle reports no longer trigger unnecessary writes to disk.
 
-### Changes in this build
+### Installation and updates
 
-- Ouvrir Battle-Conquest dans le navigateur du garage
+1. Close World of Tanks. When updating, remove the previous Battle-Conquest `.wotmod` and keep `mods/configs/battle_conquest/` to preserve your account link, queued reports and settings.
+2. Extract `battle-conquest-mod_1.3.6.zip` into your game folder. The ZIP includes Battle-Conquest in `mods/2.4.2.2/` and OpenWG Gameface 1.2.2 in `mods/2.4.2.2/net.openwg/`. Keep one copy of each package.
+3. Restart the game. The integrated garage card requires Gameface. The standalone Battle-Conquest `.wotmod` does not include it. Without Gameface, the detailed garage window serves as the fallback.
 
-This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+See the [installation guide](https://github.com/Battle-Conquest/battle-conquest-mod/blob/v1.3.6/README.md#install) if your game version differs.
 
-### Changes in this build
+### What to test in this build
 
-- Ouvrir Battle-Conquest dans le navigateur système
-- Réduire le travail en arrière-plan au garage (lot 1)
-- Reuse objective rows and focus the selected garage option
-- Éviter les sauvegardes de la file pour les doublons déjà enregistrés
-- Alléger la carte du garage et ajouter un mode compact (lot 3)
-
-This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
-
-### Changes in this build
-
-- Maintenance updates to the mod and its release tooling.
-
-This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+- Update with a report waiting to be sent. Check that the account stays linked and that the site receives the pending battle only once.
+- With a supported settings menu, check that **Battle history** is gone and **Your battles on the site** opens your browser. Without a settings menu, link from the garage notification and play a supported battle.
+- Check **Details** and the garage card in English and French after returning from battle. Try keyboard selection and Compact on a small screen, switch accounts and check that each account keeps its own preference.
+- Check the browser shortcuts, the detailed window without Gameface and, if you use Unicum, the position of its panels after hiding the card.
 
 ## 1.3.5
 
