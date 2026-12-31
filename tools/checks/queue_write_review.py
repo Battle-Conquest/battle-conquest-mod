@@ -146,18 +146,23 @@ def check_owner_enrichment_write_failure():
 
 
 def check_history_write_retry():
-    from battle_conquest import report_queue as module
+    from battle_conquest.report_queue import Queue
 
-    player, places, queue, session, reports, sender = fixture()
-    report = owned({'arena_unique_id': '91', 'mode': 'ranked'})
-    queue.add(report)
-    queue.mark(HERE, ['91'], account=ACCOUNT)
-    duplicate = copy.deepcopy(report)
-    with _disk_full():
-        queue.mark(HERE, ['91'], account=ACCOUNT, confirmed=[report])
-    owner = ('eu', ACCOUNT)
-    check('a failed history-only change is retried even when every report is durable',
-          report == duplicate and queue.history(HERE, owner)
-          and not module.Queue(queue._store).history(HERE, owner)
-          and not queue.add(duplicate)
-          and module.Queue(queue._store).history(HERE, owner) == queue.history(HERE, owner))
+    directory = tempfile.mkdtemp()
+    try:
+        store = os.path.join(directory, 'queue')
+        queue = Queue(store)
+        report = owned({'arena_unique_id': '91', 'mode': 'ranked'})
+        queue.add(report)
+        queue.mark(HERE, ['91'], account=ACCOUNT)
+        duplicate = copy.deepcopy(report)
+        with _disk_full():
+            queue.mark(HERE, ['91'], account=ACCOUNT, confirmed=[report])
+        owner = ('eu', ACCOUNT)
+        check('a failed history-only change is retried even when every report is durable',
+              report == duplicate and queue.history(HERE, owner)
+              and not Queue(store).history(HERE, owner)
+              and not queue.add(duplicate)
+              and Queue(store).history(HERE, owner) == queue.history(HERE, owner))
+    finally:
+        shutil.rmtree(directory)
