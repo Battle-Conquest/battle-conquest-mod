@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Only confirmed comparable totals contribute to the garage card bars."""
+import os
+
 from checks.common import check
 from checks.garage_fallback import garage_display
 
@@ -53,11 +55,38 @@ def check_garage_progress():
         player['official'] = score
         player['participant'] = False
         check('a followed score never implies participation', 'percent' not in row() and not row()['pending'])
+        player['participant'] = 'false'
+        check('an ambiguous participant flag cannot confirm progress',
+              'percent' not in row() and 'remaining' not in row() and not row()['pending'])
         player['participant'] = True
-        for target in (0, None, -1, True):
+        for field, value in (('comparable', 0), ('available', 'false')):
+            player['official'] = dict(score, **{field: value})
+            item = row()
+            check('ambiguous %s suppresses progress' % field,
+                  item['values']['official'] == '?' and 'percent' not in item and 'remaining' not in item)
+        for flag in ('', 0, 'rule_violation'):
+            player['official'] = dict(score, disqualified=flag)
+            check('an ambiguous disqualification flag cannot confirm progress',
+                  'percent' not in row() and 'remaining' not in row())
+        for flag in (None, False):
+            player['official'] = dict(score, disqualified=flag)
+            check('an explicit absence of disqualification preserves zero progress', row()['percent'] == 0)
+        player['official'] = score
+        for target in (0, None, -1, True, '100'):
             criterion['target_value'] = target
             check('invalid targets suppress progress', 'percent' not in row())
+            if target in (None, True, '100'):
+                check('malformed targets stay unknown', row()['target'] == '?')
         criterion['target_value'] = 100
+        for value in (False, True, '25'):
+            score['totals']['damage_dealt'] = value
+            player['estimate'] = dict(score)
+            item = row()
+            check('malformed scores never appear as numbers',
+                  item['values'] == {'official': '?', 'estimate': '?'} and 'percent' not in item)
+        del player['estimate']
+        score.update(known_totals={'damage_dealt': True}, totals={'damage_dealt': None})
+        check('a boolean cannot become a partial score', row()['values']['official'] == '?')
         score.update(incomplete=True, known_totals={'damage_dealt': 10}, totals={'damage_dealt': None})
         check('partial scores keep their uncertainty', 'percent' not in row() and row()['values']['official'] == '10 + ?')
         criterion['criterion_type'] = 'rank'
@@ -98,3 +127,27 @@ def check_compact_mode():
         client.command('compact')
         client.restart()
         check('the full card can be restored permanently', not client.display.snapshot(True)['compact'])
+
+    with garage_display() as client:
+        store = client.display.preferences.store
+        client.command('details')
+        client.command('compact')
+        with open(store + '.bak', 'rb') as handle:
+            backup = handle.read()
+        for bad in ('{', '{"schema":2,"accounts":{}}', '{"schema":1,"accounts":[]}'):
+            with open(store, 'wb') as handle:
+                handle.write(bad)
+            client.restart()
+            client.command('compact')
+            client.command('details')
+            check('display changes still work for this session',
+                  client.display.snapshot(True)['compact'] and client.display.panel.shown)
+            with open(store, 'rb') as current, open(store + '.bak', 'rb') as previous:
+                check('display changes preserve unreadable preferences and the good backup',
+                      current.read() == bad and previous.read() == backup)
+        os.remove(store)
+        client.restart()
+        client.command('compact')
+        client.restart()
+        check('a missing primary can recover the backup and save compact mode',
+              client.display.snapshot(True)['compact'] and client.display.panel.shown)

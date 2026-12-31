@@ -10,7 +10,7 @@ from battle_conquest.i18n import locale, tr
 from battle_conquest.notices import link_info
 from battle_conquest.quest_garage_content import criterion_name, number, pending_label, remaining
 from battle_conquest.quest_garage_selector import description
-from battle_conquest.quest_garage_text import card_status, metric_value, pending_values, show_estimate
+from battle_conquest.quest_garage_text import card_status, pending_values, score_number, show_estimate
 from battle_conquest.report_sender import account_number, at_garage
 
 _logger = logging.getLogger('battle_conquest.garage_display')
@@ -32,21 +32,36 @@ def card_choice(row):
     return dict(row, status=description(row), closed=closed)
 
 
+def card_value(score, metric):
+    value = score['totals'].get(metric)
+    if value is not None:
+        return number(value) if score_number(value) else u'?'
+    known = score.get('known_totals', {}).get(metric)
+    return u'%s + ?' % number(known) if known and score_number(known) else u'?'
+
+
 def card_criterion(data, player, pending, criterion):
     metric, target = criterion['criterion_type'], criterion['target_value']
-    values = {}
+    values, official = {}, {}
     for source in ('official', 'estimate'):
         if source == 'estimate' and not show_estimate(player, metric):
             continue
         score = player.get(source)
-        valid = score and score.get('available') and score.get('comparable') is not False
-        values[source] = number(metric_value(score, metric)) if valid else tr(u'Unavailable')
-    row = {'label': criterion_name(data, criterion), 'target': number(target) if target is not None else u'?',
+        if not score or score.get('available') is False or score.get('comparable') is False:
+            values[source] = tr(u'Unavailable')
+        elif score.get('available') is not True or score.get('comparable', True) is not True:
+            values[source] = u'?'
+        else:
+            values[source] = card_value(score, metric)
+            # Sessions send a reason string when disqualified and null otherwise.
+            reason = score.get('disqualified')
+            if source == 'official' and (reason is None or reason is False):
+                official = score
+    row = {'label': criterion_name(data, criterion), 'target': number(target) if score_number(target) else u'?',
            'values': values, 'pending': pending_label(pending, metric)}
-    official = player.get('official') or {}
     # Use the same eligibility as Details. Never project pending or estimated
     # points onto a confirmed total, or round an unfinished objective to 100%.
-    left = remaining(metric, official, target) if player.get('participant') else u''
+    left = remaining(metric, official, target) if player.get('participant') is True else u''
     if left:
         row['remaining'] = left
         row['percent'] = max(0, min(100, official['totals'][metric] * 100 // target))
@@ -168,7 +183,7 @@ class Displays(object):
         # The server orders the authenticated viewer first. Never expose the
         # following players, link secrets or unrelated preferences to Gameface.
         player = (data.get('players') or [{}])[0]
-        pending = pending_values(data) if player.get('participant') else {}
+        pending = pending_values(data) if player.get('participant') is True else {}
         criteria = [card_criterion(data, player, pending, criterion) for criterion in data.get('criteria', [])]
         incomplete = bool((player.get('official') or {}).get('incomplete')
                           or ((player.get('estimate') or {}).get('incomplete')
