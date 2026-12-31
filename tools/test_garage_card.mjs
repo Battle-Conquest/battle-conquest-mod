@@ -30,7 +30,7 @@ try {
             // A periodic heartbeat can land between a click and its assertion.
             window.lastAction = () => commands.filter(item => item.action !== 'ready').at(-1);
             const labels = language === 'fr' ? {'Details': 'Détails', 'Close': 'Fermer', 'Settings': 'Réglages',
-                'Open Battle-Conquest in game': 'Ouvrir Battle-Conquest en jeu',
+                'Open Battle-Conquest in your browser': 'Ouvrir Battle-Conquest dans votre navigateur',
                 'Account: confirm in your browser': 'Compte : confirmez dans le navigateur',
                 'Choose a quest': 'Choisir une quête', 'Link my account': 'Lier mon compte', 'MOD ESTIMATE': 'MOD (indicatif)',
                 'Reload': 'Actualiser'} : {};
@@ -54,7 +54,7 @@ try {
             return [style.backgroundColor, style.fontSize, style.fontWeight, el.classList.contains('Card_ab12')];
         }), ['rgba(23, 23, 23, 0.95)', '16px', '400', false]);
         const settings = card.getByRole('button', {name: language === 'fr' ? 'Réglages' : 'Settings', exact: true});
-        const siteLabel = language === 'fr' ? 'Ouvrir Battle-Conquest en jeu' : 'Open Battle-Conquest in game';
+        const siteLabel = language === 'fr' ? 'Ouvrir Battle-Conquest dans votre navigateur' : 'Open Battle-Conquest in your browser';
         const website = card.getByRole('button', {name: siteLabel, exact: true});
         assert.equal(await website.getAttribute('title'), siteLabel);
         assert.equal(await website.locator('svg[aria-hidden="true"] path').count(), 1);
