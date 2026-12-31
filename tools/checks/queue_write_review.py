@@ -173,7 +173,7 @@ def check_queue_upgrade():
               not queue.add(copy.deepcopy(pending)) and load_json(store + '.bak') == legacy
               and load_json(store) == {'schema': 2, 'reports': reports})
 
-        session, sender = _sender(Queue(store))
+        session, sender = _sender(Queue(store), refused=os.path.join(directory, 'refused.json'))
         sender.drain()
         check('only the outstanding battle is sent with its quest evidence',
               len(session.sent) == 1 and session.sent[0]['body']['battles'] == [wire(pending)])
