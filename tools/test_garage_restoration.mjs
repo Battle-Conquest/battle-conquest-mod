@@ -43,6 +43,14 @@ try {
         assert.ok(displaced[0] > 208 && displaced[1] > 271);
         assert.deepEqual(await page.evaluate(() => saved()), originalStyles);
 
+        await page.evaluate(() => {
+            tick();
+            document.body.appendChild(document.querySelector('.UnicumTwitchPanel'));
+            tick();
+        });
+        assert.deepEqual(await page.evaluate(() => positions()), displaced,
+            'the next poll reclaims a widget reattached without changing its size or document order');
+
         // A header press releases Twitch before its own drag handlers run.
         // Windowed panels are released on the next layout tick.
         for (const mode of ['windowed', 'dragging']) {

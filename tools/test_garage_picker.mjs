@@ -51,6 +51,14 @@ try {
         assert.equal(await arrow(), 'none');
         assert.equal(await card.locator('.BattleConquestGarage_content').evaluate(el => el.scrollHeight > el.clientHeight), false,
             'a normal objective uses available height without a nested text scroller');
+        const standard = await card.boundingBox();
+        await page.evaluate(() => update({compact: true}));
+        assert.ok((await card.boundingBox()).height < standard.height);
+        assert.ok(await card.locator('.BattleConquestGarage_footer').evaluate(el => el.scrollWidth <= el.clientWidth));
+        await choose.click();
+        assert.ok(await focused(1), 'compact mode keeps the current objective in view');
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => update({compact: false}));
         const before = await card.boundingBox();
         await choose.click();
         assert.equal(await options.evaluate(el => el.parentNode === document.body), true,

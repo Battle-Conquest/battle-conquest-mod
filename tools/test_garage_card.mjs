@@ -94,7 +94,7 @@ try {
         assert.ok(await info.isHidden());
         assert.equal(await card.locator('script').count(), 0);
         assert.match(await card.textContent(), /20 \+ \?/);
-        assert.match(await card.textContent(), /Battle-Conquest: 100 \(\+25\)/);
+        assert.match(await card.textContent(), /Official: 100 \(\+25\) \/ 100/);
         assert.equal(await card.locator('.BattleConquestGarage_estimate').count(), 1);
         assert.deepEqual(await card.locator('.BattleConquestGarage_metric strong').evaluateAll(items =>
             items.map(el => getComputedStyle(el).fontWeight)), Array(9).fill('400'));
@@ -154,7 +154,9 @@ try {
             assert.equal(await page.evaluate(() => commands.filter(item => item.action === 'reload').length), before + 1);
             assert.equal(await reload.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(36, 35, 31)');
         }
-        if (native && language === 'fr' && height === 720) await page.screenshot({path: '/tmp/bc-mod-55-card.png'});
+        if (process.env.BC_GARAGE_SCREENSHOT && native && language === 'fr' && height === 720) {
+            await page.screenshot({path: process.env.BC_GARAGE_SCREENSHOT});
+        }
         await page.evaluate(() => update({scope: 'B', automatic: true, status: 'Ready to choose'}));
         await page.waitForFunction(() => document.querySelector('.BattleConquestGarage_status').textContent === 'Ready to choose');
         assert.equal(await card.locator('.BattleConquestGarage_choose').isEnabled(), true, 'a sole active objective must not lock manual choices');

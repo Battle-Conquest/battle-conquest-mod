@@ -10,7 +10,7 @@ def duration(seconds):
     return u'%02d:%02d:%02d' % (hours, minutes, seconds)
 
 
-def status_line(garage):
+def data_age(garage):
     data = garage.data or {}
     criteria = data.get('criteria', [])
     timestamps = []
@@ -30,7 +30,25 @@ def status_line(garage):
             timestamps.append(calendar.timegm(time.strptime(stamp, '%Y-%m-%d %H:%M:%S')))
         except ValueError:
             pass
-    age = max(0, int(garage.now() - min(timestamps))) if timestamps else None
+    return max(0, int(garage.now() - min(timestamps))) if timestamps else None
+
+
+def card_status(garage):
+    age = data_age(garage)
+    state = tr(u'Offline' if garage.offline else u'Online')
+    if age is None:
+        return tr(u'%s | Data age: %s') % (state, tr(u'unknown'))
+    if age < 60:
+        elapsed = tr(u'%s s') % age
+    elif age < 3600:
+        elapsed = tr(u'%s min') % (age // 60)
+    else:
+        elapsed = tr(u'%s h %s min') % (age // 3600, age // 60 % 60)
+    return state + u' \u00b7 ' + tr(u'Updated %s ago') % elapsed
+
+
+def status_line(garage):
+    age = data_age(garage)
     return tr(u'%s | Data age: %s') % (tr(u'Offline' if garage.offline else u'Online'),
                                      duration(age) if age is not None else tr(u'unknown'))
 
@@ -63,12 +81,13 @@ def pending_values(data, tracking=False):
 
 
 def full_metric(score, metric):
-    return (score and score.get('available') and score.get('comparable') is not False
+    # Only a usable official total can hide the estimate and its timestamp.
+    return (score and score.get('available') is True and score.get('comparable', True) is True
             and score_number(score.get('totals', {}).get(metric)))
 
 
 def show_estimate(player, metric):
-    return not player.get('participant') or not full_metric(player.get('official'), metric)
+    return player.get('participant') is not True or not full_metric(player.get('official'), metric)
 
 
 def progress_text(value, pending, key, format_number=unicode):

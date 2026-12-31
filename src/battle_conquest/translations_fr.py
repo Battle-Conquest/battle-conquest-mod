@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 """French UI catalogue; English source messages are the fallback catalogue."""
 MESSAGES = {
+    u'Compact': u'Compact',
+    u'Compact mode': u'Mode compact',
+    u'Closed objectives': u'Objectifs clôturés',
+    u'Official': u'Officiel',
+    u'%s s': u'%s s',
+    u'%s min': u'%s min',
+    u'%s h %s min': u'%s h %s min',
+    u'Updated %s ago': u'Mise à jour il y a %s',
     u'My official progress': u'Ma progression officielle',
     u'%s pending': u'%s en attente',
     u'%s left': u'Reste %s',

@@ -3,10 +3,8 @@ const { model, report } = api;
 let alive = true, state = null, encoded = null, metricsKey = null, choicesKey = null;
 let lastReady = 0;
 let layoutAvailable = true;
-let heldChat = null;
 const column = document.createElement('div');
 column.className = 'BattleConquestGarage_column';
-const parked = new Map();
 column.addEventListener('mousedown', detachChat, true);
 document.addEventListener('mouseup', releaseChat, true);
 const root = document.createElement('section');
@@ -70,6 +68,7 @@ const incomplete = node('p', 'BattleConquestGarage_muted', content);
 const footer = node('div', 'BattleConquestGarage_footer', root);
 const details = node('button', '', footer);
 const reload = node('button', '', footer);
+const compact = node('button', 'BattleConquestGarage_compact', footer);
 const status = node('p', 'BattleConquestGarage_status', root);
 status.setAttribute('role', 'status');
 status.setAttribute('aria-live', 'polite');
@@ -82,6 +81,8 @@ function send(action, selection) {
     }
 }
 function hideOptions() {
+    if (options.style.display === 'none') return;
+    lastLayout = null;
     options.style.display = 'none';
     choose.setAttribute('aria-expanded', 'false');
 }
@@ -112,6 +113,7 @@ action(settings, () => send('settings'));
 action(website, () => { hideOptions(); send('website'); });
 action(details, () => send('details'));
 action(reload, () => send('reload'));
+action(compact, () => { hideOptions(); send('compact'); });
 action(link, () => send(state.running ? 'cancel' : 'link'));
 function focusOption(item) {
     item.focus();
@@ -120,6 +122,7 @@ function focusOption(item) {
     else if (rect.bottom > viewport.bottom) options.scrollTop += rect.bottom - viewport.bottom;
 }
 function openOptions() {
+    lastLayout = null;
     options.style.display = '';
     choose.setAttribute('aria-expanded', 'true');
     placeOptions();
@@ -174,123 +177,26 @@ function shown(item) {
 const toRem = (px) => typeof viewEnv !== 'undefined' && viewEnv.pxToRem ? viewEnv.pxToRem(px) : px;
 const scrolling = createGarageScrolling({root, content, column, options, toRem, shown, placeOptions, label,
     dismissOptions() { hideOptions(); choose.focus(); }});
-function move(item, parent, before = null) {
-    // Moving a live input can drop focus; keep Unicum's draft and keyboard use.
-    const focused = item.contains(document.activeElement) ? document.activeElement : null;
-    parent.insertBefore(item, before);
-    if (focused && document.activeElement !== focused) focused.focus();
-}
-function restore(item) {
-    const anchor = parked.get(item);
-    if (item.parentNode === column && anchor.parentNode) move(item, anchor.parentNode, anchor);
-    if (anchor.parentNode) anchor.parentNode.removeChild(anchor);
-    parked.delete(item);
-}
-function detachChat(event) {
-    // Unicum reads its viewport rectangle at mouse-down and commits the final
-    // rectangle at mouse-up. Release before that sequence, even for a quick drag.
-    for (const item of parked.keys()) {
-        if (!item.classList.contains('UnicumTwitchPanel')) continue;
-        for (const selector of ['.UnicumTwitchPanel_header', '.UnicumTwitchPanel_grip']) {
-            const handle = item.querySelector(selector);
-            if (handle && handle.contains(event.target)) { heldChat = item; restore(item); return; }
-        }
-    }
-}
-function releaseChat() { heldChat = null; }
-function releaseColumn() {
-    for (const item of Array.from(parked.keys())) restore(item);
-    if (root.parentNode === column) move(root, document.body);
-    if (column.parentNode) column.parentNode.removeChild(column);
-}
-function shareColumn(items, top, right, width, room) {
-    for (const item of Array.from(parked.keys())) {
-        if (!items.includes(item)) restore(item);
-    }
-    column.style.top = `${top}rem`;
-    column.style.right = `${right}rem`;
-    column.style.width = `${Math.max(width, ...items.map(item => toRem(item.getBoundingClientRect().width)))}rem`;
-    column.style.maxHeight = `${room}rem`;
-    if (!column.parentNode) document.body.appendChild(column);
-    if (root.parentNode !== column) move(root, column, column.firstChild);
-    items.forEach((item, index) => {
-        if (!parked.has(item)) {
-            const anchor = document.createComment('Battle-Conquest: original widget position');
-            item.parentNode.insertBefore(anchor, item);
-            parked.set(item, anchor);
-        }
-        const before = column.children[index + 1] || null;
-        if (before !== item) move(item, column, before);
-    });
-}
-function columnFloor() {
-    const carousel = document.querySelector('[class*="Page_carousel"]');
-    if (carousel && shown(carousel)) {
-        const rect = carousel.getBoundingClientRect();
-        if (rect.height > 0 && rect.top > 0) return Math.min(window.innerHeight, rect.top);
-    }
-    return window.innerHeight;
-}
-function placement() {
-    if (root.style.display === 'none') { releaseColumn(); return; }
-    const cards = Array.from(document.querySelectorAll('[class*="QuestCard_base"], [class*="PersonalMissionCard_base"]'))
-        .filter((item) => shown(item) && item.getBoundingClientRect().height > 0 && item.getBoundingClientRect().left > window.innerWidth / 2);
-    let top = 180, right = 46, width = 319;
-    if (cards.length) {
-        top = Math.max(...cards.map((item) => item.getBoundingClientRect().bottom)) + 8;
-        const rect = cards[0].getBoundingClientRect();
-        right = Math.round(toRem(window.innerWidth - rect.right));
-        width = Math.round(toRem(rect.width));
-        // Borrow geometry only: the game's decor can remove our dark background.
-    }
-    const topRem = Math.round(toRem(top));
-    const room = Math.max(0, Math.floor(toRem(columnFloor() - 16) - topRem));
-    // Only the shared column overrides geometry. Never write another mod's
-    // inline styles or preferences; its own periodic layout keeps running.
-    const items = Array.from(document.querySelectorAll('.UnicumAccountCard, .UnicumTwitchPanel:not(.UnicumTwitchPanel__windowed)')).filter(item => {
-        if (!shown(item) || item === heldChat) return false;
-        if (item.classList.contains('UnicumTwitchPanel')
-                && (item.classList.contains('UnicumTwitchPanel__dragging') || (item.style.left && item.style.left !== 'auto'))) return false;
-        const rect = item.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && toRem(rect.right) > toRem(window.innerWidth) - right - width
-            && toRem(rect.left) < toRem(window.innerWidth) - right
-            && (parked.has(item) || (rect.bottom > 0 && rect.top < window.innerHeight));
-    }).sort((a, b) => Number(b.classList.contains('UnicumAccountCard')) - Number(a.classList.contains('UnicumAccountCard')));
-    root.style.width = `${width}rem`;
-    const style = getComputedStyle(root);
-    const box = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
-        + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-    layoutAvailable = room >= toRem(box + heading.getBoundingClientRect().height);
-    root.style.visibility = layoutAvailable ? '' : 'hidden';
-    if (items.length && layoutAvailable) {
-        shareColumn(items, topRem, right, width, room);
-        root.style.top = root.style.right = '';
-    } else {
-        releaseColumn();
-        root.style.top = `${topRem}rem`;
-        root.style.right = `${right}rem`;
-    }
-    // Use all available height before shrinking the content. The shared column
-    // keeps longer Unicum layouts reachable without reserving their full height.
-    const cardRoom = room;
-    root.style.maxHeight = `${cardRoom}rem`;
-    // Keep the usual inner scroller while the controls and a useful content
-    // viewport fit. In a short slot the whole card scrolls, including actions.
-    let chrome = box;
-    for (const item of [heading, footer, status]) {
-        const part = getComputedStyle(item);
-        if (part.display !== 'none') chrome += item.getBoundingClientRect().height
-            + parseFloat(part.marginTop) + parseFloat(part.marginBottom);
-    }
-    const scrollCard = cardRoom < toRem(chrome) + 80;
-    if (root.classList.contains('BattleConquestGarage__scrollCard') !== scrollCard) {
-        root.classList.toggle('BattleConquestGarage__scrollCard', scrollCard);
-        root.scrollTop = 0;
-    }
-}
 
+let cardKey = null, trackingKey = null;
 function render(data) {
-    if (state && state.scope !== data.scope) { hideOptions(); metricsKey = choicesKey = null; }
+    // The clock changes every second. Keep focus, scroll and in-flight clicks
+    // on the existing elements when only the status text changed.
+    const fields = Object.assign({}, data);
+    delete fields.status;
+    const key = JSON.stringify(fields);
+    if (status.textContent !== (data.status || '')) {
+        const height = status.clientHeight;
+        status.textContent = data.status || '';
+        if (status.clientHeight !== height) lastLayout = null;
+    }
+    if (key === cardKey && data.shown === (root.style.display !== 'none')) return;
+    lastLayout = null;
+    if (state && state.scope !== data.scope) {
+        hideOptions();
+        metricsKey = choicesKey = trackingKey = null;
+        root.scrollTop = content.scrollTop = 0;
+    }
     state = data;
     root.setAttribute('lang', data.language || 'en');
     options.setAttribute('lang', data.language || 'en');
@@ -310,10 +216,16 @@ function render(data) {
     picker.style.display = data.linked && data.has_data ? '' : 'none';
     if (!data.shown || !data.linked || !data.has_data || choose.disabled) hideOptions();
     selectedStatus.textContent = data.selected ? ((data.choices.find((row) => row.key === data.selected.key) || {}).status || '') : label('No active quest');
-    selectedStatus.style.display = data.linked ? '' : 'none';
+    selectedStatus.style.display = data.linked && selectedStatus.textContent ? '' : 'none';
     buttonText(details, label('Details')); details.style.display = data.linked ? '' : 'none';
     buttonText(reload, label('Reload')); reload.disabled = data.busy;
     reload.style.display = data.linked ? '' : 'none';
+    buttonText(compact, label('Compact'));
+    compact.style.display = data.linked ? '' : 'none';
+    compact.setAttribute('aria-label', label('Compact mode'));
+    compact.setAttribute('aria-pressed', String(Boolean(data.compact)));
+    compact.title = label('Compact mode');
+    root.classList.toggle('BattleConquestGarage__compact', Boolean(data.compact));
     const choices = JSON.stringify([data.scope, data.choices, data.selected && data.selected.key, data.labels]);
     if (choices !== choicesKey) {
         const wasOpen = options.style.display !== 'none';
@@ -336,7 +248,12 @@ function render(data) {
             const group = node('div', 'BattleConquestGarage_group', options);
             group.setAttribute('role', 'group'); group.setAttribute('aria-label', label(title));
             node('strong', 'BattleConquestGarage_groupTitle', group, label(title));
-            for (const row of rows) option(row, group);
+            for (const row of rows) if (!row.closed) option(row, group);
+            const closed = rows.filter(row => row.closed);
+            if (closed.length) {
+                node('strong', 'BattleConquestGarage_closed', group, label('Closed objectives'));
+                for (const row of closed) option(row, group);
+            }
         }
         if (wasOpen) {
             hideOptions();
@@ -344,19 +261,37 @@ function render(data) {
         }
         choicesKey = choices;
     }
-    tournament.textContent = '';
-    for (const line of data.tracking || []) node('p', '', tournament, line);
+    const tracking = JSON.stringify(data.tracking);
+    if (trackingKey !== tracking) {
+        tournament.textContent = '';
+        for (const line of data.tracking || []) node('p', '', tournament, line);
+        trackingKey = tracking;
+    }
     tournament.style.display = data.linked && data.tracking && data.tracking.length ? '' : 'none';
     const metricKey = JSON.stringify([data.criteria, data.labels]);
     if (metricKey !== metricsKey) {
         while (metrics.firstChild) metrics.removeChild(metrics.firstChild);
         for (const criterion of data.criteria) {
             const row = node('div', 'BattleConquestGarage_metric', metrics);
-            node('strong', '', row, `${criterion.label} / ${criterion.target}`);
+            const line = node('div', 'BattleConquestGarage_metricTitle', row);
+            node('strong', '', line, criterion.label);
+            const known = typeof criterion.percent === 'number';
+            if (known) node('span', 'BattleConquestGarage_percent', line, criterion.percent + '%');
             for (const source of ['official', 'estimate']) {
                 if (criterion.values[source] === undefined) continue;
+                const name = label(source === 'official' ? 'Official' : 'MOD ESTIMATE');
                 node('div', 'BattleConquestGarage_' + source, row,
-                    `${label(source === 'official' ? 'Battle-Conquest' : 'MOD ESTIMATE')}: ${criterion.values[source]}`);
+                    `${name}: ${criterion.values[source]} / ${criterion.target}`);
+            }
+            if (known) {
+                const track = node('div', 'BattleConquestGarage_progress', row);
+                track.setAttribute('aria-hidden', 'true');
+                node('div', 'BattleConquestGarage_fill', track).style.width = criterion.percent + '%';
+            }
+            if (criterion.pending || known) {
+                const summary = node('div', 'BattleConquestGarage_summary', row);
+                if (criterion.pending) node('span', 'BattleConquestGarage_pending', summary, criterion.pending);
+                if (known) node('span', 'BattleConquestGarage_remaining', summary, criterion.remaining);
             }
         }
         metricsKey = metricKey;
@@ -364,7 +299,7 @@ function render(data) {
     metrics.style.display = data.linked ? '' : 'none';
     incomplete.textContent = data.incomplete ? data.incomplete_label : '';
     incomplete.style.display = data.incomplete && data.linked ? '' : 'none';
-    status.textContent = data.status;
+    cardKey = key;
 }
 function poll() {
     if (!alive) return;
@@ -372,7 +307,9 @@ function poll() {
         const json = model.model && model.model.snapshot;
         if (json && json !== encoded) { render(JSON.parse(json)); encoded = json; }
     } catch (error) { report(`garage card: ${error}`); }
-    try { placement(); placeOptions(); scrolling.refresh(); } catch (error) {
+    try {
+        if (placement()) { placeOptions(); scrolling.refresh(); }
+    } catch (error) {
         // A previous layout must never keep another mod displaced after a failure.
         releaseColumn();
         hideOptions();

@@ -63,14 +63,36 @@
     color: #e6e2d8; font-family: PFDINMax, sans-serif; font-size: 16rem; font-weight: normal;
 }
 .BattleConquestGarage_options button { display: block; width: 100%; }
-.BattleConquestGarage_metric { padding: 6rem 0; border-top: 1rem solid rgba(255, 255, 255, .12); }
-.BattleConquestGarage_metric strong { display: block; font-weight: normal; }
+.BattleConquestGarage_closed { display: block; padding: 7rem; font-size: 14rem; color: #c0bbb1; }
+.BattleConquestGarage_metric { overflow-wrap: break-word; padding: 8rem 0; border-top: 1rem solid rgba(255, 255, 255, .12); }
+.BattleConquestGarage_metricTitle, .BattleConquestGarage_summary {
+    display: flex; justify-content: space-between; align-items: flex-start;
+}
+.BattleConquestGarage_metric strong { display: block; font-weight: normal; min-width: 0; }
+.BattleConquestGarage_percent { flex-shrink: 0; margin-left: 6rem; color: #a6d7ae; }
+.BattleConquestGarage_progress { height: 5rem; background: #45443f; margin: 5rem 0 4rem; }
+.BattleConquestGarage_fill { height: 5rem; background: #88cc9b; }
+.BattleConquestGarage_summary { font-size: 14rem; flex-wrap: wrap; }
+.BattleConquestGarage_pending { color: #eac56e; margin-right: 6rem; }
+.BattleConquestGarage_remaining { margin-left: auto; color: #c0bbb1; }
+.BattleConquestGarage__compact { padding: 6rem 10rem; }
+.BattleConquestGarage__compact .BattleConquestGarage_metric { padding: 3rem 0; }
+.BattleConquestGarage__compact .BattleConquestGarage_progress,
+.BattleConquestGarage__compact .BattleConquestGarage_remaining,
+.BattleConquestGarage__compact .BattleConquestGarage_percent { display: none; }
+.BattleConquestGarage__compact .BattleConquestGarage_heading,
+.BattleConquestGarage__compact .BattleConquestGarage_picker { margin-bottom: 2rem; }
+.BattleConquestGarage__compact .BattleConquestGarage_footer { margin-top: 3rem; }
+.BattleConquestGarage__compact .BattleConquestGarage_tournament p { margin: 1rem 0; }
 .BattleConquestGarage_official { color: #a6d7ae; }
 .BattleConquestGarage_estimate { color: #b9d6eb; }
 .BattleConquestGarage_muted, .BattleConquestGarage_status { color: #c0bbb1; }
-.BattleConquestGarage_footer { display: flex; flex-shrink: 0; margin-top: 8rem; }
-.BattleConquestGarage_footer button { margin-right: 8rem; }
-.BattleConquestGarage_status { flex-shrink: 0; margin: 6rem 0 0; overflow-wrap: break-word; }
+.BattleConquestGarage_footer { display: flex; flex-wrap: wrap; flex-shrink: 0; margin-top: 8rem; }
+.BattleConquestGarage_footer button { margin-right: 6rem; }
+.BattleConquestGarage_footer .BattleConquestGarage_compact { margin-right: 0; margin-left: auto; }
+.BattleConquestGarage_compact[aria-pressed="true"] { background: #514124; border-color: #eac56e; }
+.BattleConquestGarage_compact[aria-pressed="true"] .BattleConquestGarage_buttonText { color: #eac56e; }
+.BattleConquestGarage_status { font-size: 14rem; flex-shrink: 0; margin: 6rem 0 0; overflow-wrap: break-word; }
 
 .BattleConquestGarage_groupTitle { display: block; padding: 8rem 7rem 3rem; color: #eac56e; font-weight: normal; }
 .BattleConquestGarage_tournament { padding: 6rem 0; border-top: 1rem solid rgba(255, 255, 255, .12); }

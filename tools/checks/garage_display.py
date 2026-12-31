@@ -88,21 +88,26 @@ def check_garage_displays():
         garage.data['players'][0].update(participant=True, estimate={'available': True, 'totals': {'damage_dealt': 123}})
         garage.data['players'][0]['official']['totals']['damage_dealt'] = 12465
         garage.data['pending_progress'] = {'criteria': {'damage_dealt': 451}}
-        values = display.snapshot(True)['criteria'][0]['values']
-        check('the viewer sees the pending addition beside the site total', values == {'official': '12465 (+451)'})
+        row = display.snapshot(True)['criteria'][0]
+        check('the viewer sees pending points separately from the grouped site total',
+              row['values'] == {'official': '12 465'} and row['pending'] == '+451 pending'
+              and row['percent'] == 100 and row['remaining'] == 'Reached')
         garage.data['pending_progress']['criteria']['damage_dealt'] = -451
-        check('a pending loss keeps its sign', display.snapshot(True)['criteria'][0]['values']['official'] == '12465 (-451)')
+        check('a pending loss keeps its sign', display.snapshot(True)['criteria'][0]['pending'] == '-451 pending')
         garage.data['players'][0]['official'] = {'available': False}
         garage.data['pending_progress']['criteria']['damage_dealt'] = None
-        values = display.snapshot(True)['criteria'][0]['values']
-        check('pending without a site total keeps the only estimate', values == {
-            'official': u'Unavailable \u00b7 Calculation pending', 'estimate': '123'})
+        row = display.snapshot(True)['criteria'][0]
+        check('pending without a site total keeps the only estimate',
+              row['values'] == {'official': 'Unavailable', 'estimate': '123'}
+              and row['pending'] == 'Calculation pending' and 'percent' not in row)
         garage.data['pending_progress']['criteria']['damage_dealt'] = True
+        row = display.snapshot(True)['criteria'][0]
         check('malformed optional progress leaves the site unavailable message intact',
-              display.snapshot(True)['criteria'][0]['values']['official'] == 'Unavailable')
+              row['values']['official'] == 'Unavailable' and not row['pending'])
         garage.data.pop('pending_progress')
+        row = display.snapshot(True)['criteria'][0]
         check('older server responses omit any pending amount',
-              display.snapshot(True)['criteria'][0]['values']['official'] == 'Unavailable')
+              row['values']['official'] == 'Unavailable' and not row['pending'])
         check('Gameface never receives secrets or followed players', 'Other' not in json.dumps(snapshot) and destination.secret not in json.dumps(snapshot))
         check('French catalogue covers the card controls', all(label in i18n.MESSAGES for label in garage_display.LABELS))
         display.command({'scope': display.scope, 'action': 'close'})
@@ -293,7 +298,7 @@ def check_resource_watcher():
     site = type('Site', (object,), {'running': False})()
     active, engine, read = garage_display._active, runtime.BigWorld, hangar_inject.read
     try:
-        for generation, expected_reads in ((None, 0), (0, 90), (1048, 90)):
+        for generation, expected_reads in ((None, 0), (0, 120), (1048, 120)):
             runtime.BigWorld = scheduler = FakeBigWorld()
             reads = []
             hangar_inject.read = lambda name: reads.append(name) or read(name)
@@ -304,7 +309,7 @@ def check_resource_watcher():
                 check('reload adopts live models without stacking a second child',
                       bridge.installed and len(bridge.models()) == 2)
                 check('both bootstraps load the complete card at startup',
-                      len(reads) == 3 and all(model.values[1] == bridge.revision for model in bridge.models()))
+                      len(reads) == 4 and all(model.values[1] == bridge.revision for model in bridge.models()))
                 reads[:] = []
                 original_style = bridge.sources[1]
                 edited_style = original_style + u'\n/* CSS-only edit */'
