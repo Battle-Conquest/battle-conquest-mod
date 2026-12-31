@@ -1,10 +1,92 @@
-"""Temporary disk failures retain captures and owner-scoped enrichment."""
+"""Duplicate captures, owner-scoped enrichment and disk failure recovery."""
 import copy
+import os
+import shutil
+import tempfile
+from contextlib import contextmanager
 
-from checks.battle_fixtures import ACCOUNT, Bonus, owned
+from checks.battle_fixtures import ACCOUNT, Bonus, owned, results
 from checks.common import check
 from checks.owner_isolation import fixture, raw, OTHER
-from checks.report_sender import _answer
+from checks.report_sender import HERE, _answer
+
+
+@contextmanager
+def _disk_full():
+    from battle_conquest import report_queue
+
+    def unavailable(*args):
+        raise IOError('temporary disk failure')
+
+    save = report_queue.save_json
+    report_queue.save_json = unavailable
+    try:
+        yield
+    finally:
+        report_queue.save_json = save
+
+
+def check_duplicate_queue_writes():
+    from battle_conquest import report_queue as module
+    from battle_conquest.battle_report import report_of
+
+    directory = tempfile.mkdtemp()
+    store = os.path.join(directory, 'queue')
+    save = module.save_json
+    writes = []
+
+    def counted(path, payload):
+        writes.append(path)
+        save(path, payload)
+
+    try:
+        reports = [owned(report_of(results(arenaUniqueID=i), constants=Bonus))
+                   for i in range(1, module.LIMIT + 1)]
+        save(store, {'schema': module.SCHEMA, 'reports': reports, 'history': {}})
+        queue = module.Queue(store)
+        module.save_json = counted
+        last = reports[-1]
+        check('eleven identical captures at capacity need no writes and remain duplicates',
+              not any(queue.add(copy.deepcopy(last)) for _ in range(11))
+              and not writes and queue.all() == reports)
+
+        richer = copy.deepcopy(last)
+        richer['history_observations']['fields']['freeXP'] = 0
+        check('local evidence alone is persisted once and keeps the previous complete copy',
+              not queue.add(richer) and not queue.add(copy.deepcopy(richer))
+              and writes == [store] and module.Queue(store).all()[-1] == richer
+              and module.Queue(store + '.bak').all() == reports)
+
+        queue.all()[0]['event_rule_id'] = 42
+        check('a duplicate also flushes outstanding in-place changes to another report',
+              not queue.add(richer) and len(writes) == 2
+              and module.Queue(store).all()[0]['event_rule_id'] == 42)
+    finally:
+        module.save_json = save
+        shutil.rmtree(directory)
+
+
+def check_duplicate_queue_recovery():
+    from battle_conquest import report_queue as module
+    from battle_conquest.local_store import load_json, save_json
+
+    directory = tempfile.mkdtemp()
+    store = os.path.join(directory, 'queue')
+    try:
+        report = owned({'arena_unique_id': '91', 'mode': 'ranked'})
+        save_json(store + '.bak', {'schema': module.SCHEMA, 'reports': [report]})
+        queue = module.Queue(store)
+        check('a duplicate restores the missing primary file after reading the backup',
+              not queue.add(report) and os.path.isfile(store) and load_json(store)['reports'] == [report])
+
+        save_json(store, {'schema': 1, 'reports': [report]})
+        queue = module.Queue(store)
+        isolated = copy.deepcopy(queue.all()[0])
+        check('a duplicate completes migration without releasing a quarantined report',
+              not queue.add(isolated) and load_json(store)['schema'] == module.SCHEMA
+              and load_json(store)['reports'] == [isolated] and module.Queue(store).isolated() == 1)
+    finally:
+        shutil.rmtree(directory)
 
 
 def check_owner_capture_write_failure():
@@ -15,19 +97,17 @@ def check_owner_capture_write_failure():
     reports.capture(raw(OTHER), constants=Bonus)
     captured = []
     reports.on_capture(lambda report: captured.append(report['account']))
-    save = module.save_json
-    def unavailable(*args):
-        raise IOError('temporary disk failure')
-    module.save_json = unavailable
-    try:
+    with _disk_full():
         check('a temporary write failure still retains the newly captured battle',
               reports.capture(raw(), constants=Bonus)
               and sorted(r['account'] for r in queue.all()) == sorted([ACCOUNT, OTHER]))
         check('retained capture can still wake the ordinary delivery path', captured == [ACCOUNT])
         check('the previous complete disk copy remains readable during failure',
               [r['account'] for r in module.Queue(store=queue._store).all()] == [OTHER])
-    finally:
-        module.save_json = save
+    check('a durable duplicate for B retries the failed capture for A in the same arena',
+          not reports.capture(raw(OTHER), constants=Bonus)
+          and queue.captured(('eu', ACCOUNT, 91))
+          and module.Queue(queue._store).all() == queue.all())
     reports.capture(raw(arena=92), constants=Bonus)
     restored = module.Queue(store=queue._store)
     check('the next successful write includes the retained battle, not only the newest one',
@@ -51,19 +131,38 @@ def check_owner_enrichment_write_failure():
     queue.add(report)
     enriched = copy.deepcopy(report)
     enriched['quest_details']['metrics']['hits'] = 1
-    save = module.save_json
-    def unavailable(*args):
-        raise IOError('temporary disk failure')
-    module.save_json = unavailable
-    try:
+    with _disk_full():
         check('a duplicate stays a duplicate when its enrichment cannot yet be persisted',
               not queue.add(enriched) and len(queue.all()) == 1)
         check('new optional evidence is retained in memory despite the disk failure',
               queue.all()[0]['quest_details']['metrics'] == {'shots': 1, 'hits': 1})
-    finally:
-        module.save_json = save
-    queue.add(owned({'arena_unique_id': '92', 'mode': 'ranked'}))
+    check('the unchanged enrichment retries the failed write before settling recovery',
+          not queue.captured(('eu', ACCOUNT, 91)) and not queue.add(enriched)
+          and queue.captured(('eu', ACCOUNT, 91)))
     restored = module.Queue(store=queue._store)
     check('a later successful write persists the retained evidence without changing historical counters',
           restored.all()[0]['quest_details']['metrics'] == {'shots': 1, 'hits': 1}
           and restored.all()[0]['metrics'] == {'xp': 10})
+
+
+def check_history_write_retry():
+    from battle_conquest.report_queue import Queue
+
+    directory = tempfile.mkdtemp()
+    try:
+        store = os.path.join(directory, 'queue')
+        queue = Queue(store)
+        report = owned({'arena_unique_id': '91', 'mode': 'ranked'})
+        queue.add(report)
+        queue.mark(HERE, ['91'], account=ACCOUNT)
+        duplicate = copy.deepcopy(report)
+        with _disk_full():
+            queue.mark(HERE, ['91'], account=ACCOUNT, confirmed=[report])
+        owner = ('eu', ACCOUNT)
+        check('a failed history-only change is retried even when every report is durable',
+              report == duplicate and queue.history(HERE, owner)
+              and not Queue(store).history(HERE, owner)
+              and not queue.add(duplicate)
+              and Queue(store).history(HERE, owner) == queue.history(HERE, owner))
+    finally:
+        shutil.rmtree(directory)
