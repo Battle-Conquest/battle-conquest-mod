@@ -293,7 +293,7 @@ def check_resource_watcher():
     site = type('Site', (object,), {'running': False})()
     active, engine, read = garage_display._active, runtime.BigWorld, hangar_inject.read
     try:
-        for generation in (0, 1048):
+        for generation, expected_reads in ((None, 0), (0, 90), (1048, 90)):
             runtime.BigWorld = scheduler = FakeBigWorld()
             reads = []
             hangar_inject.read = lambda name: reads.append(name) or read(name)
@@ -306,10 +306,19 @@ def check_resource_watcher():
                 check('both bootstraps load the complete card at startup',
                       len(reads) == 3 and all(model.values[1] == bridge.revision for model in bridge.models()))
                 reads[:] = []
+                original_style = bridge.sources[1]
+                edited_style = original_style + u'\n/* CSS-only edit */'
+                def edited(name):
+                    reads.append(name)
+                    return edited_style if name.endswith('.css') else read(name)
+                hangar_inject.read = edited
                 for _ in range(30):
                     scheduler.run_pending()
-                check('only development rereads the three resources every two seconds',
-                      len(reads) == (90 if generation else 0))
+                check('resource reads for generation %s match the bootstrap' % generation,
+                      len(reads) == expected_reads)
+                expected_style = edited_style if expected_reads else original_style
+                check('only development applies a CSS-only edit, including on first load',
+                      all(model.values[3] == expected_style for model in bridge.models()))
             finally:
                 session.close()
             check('closing the garage cancels its periodic callbacks', not scheduler.pending)

@@ -28,7 +28,7 @@ _logger = logging.getLogger('battle_conquest')
 _session = None
 
 
-def start(generation=0):
+def start(generation=None):
     """Install everything the mod owns. Idempotent by way of stop()."""
     global _session
     if _session is not None:

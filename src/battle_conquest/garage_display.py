@@ -231,7 +231,7 @@ def install(session, account, places, sender, site, input_blocked=None):
     garage = Garage(session, account, places, displays, ready=DetailsReady(session, displays.panel, account))
     displays.panel.garage = garage
     garage.install(sender)
-    # Only the development bootstrap starts numbered generations (from 1).
-    if session.generation > 0:
+    # The development bootstrap passes 0 on its first load. Releases call start().
+    if session.generation is not None:
         session.repeat(2.0, displays.bridge.refresh)
     return garage

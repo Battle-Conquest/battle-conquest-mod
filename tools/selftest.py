@@ -312,6 +312,13 @@ def main():
         first_hook = FakeBattleResultsService.__dict__['postResult']
         generation_before = stub._generation
 
+        with open(os.path.join(src_root, 'battle_conquest', 'web', 'hangar', 'garage.css'), 'a') as handle:
+            handle.write('\n/* first load */')
+        bigworld.run_pending()
+        bridge = stub._loaded.garage_display._active.bridge
+        check('a CSS edit is picked up before the first Python reload',
+              stub._generation == generation_before and bridge.sources and bridge.sources[1].endswith('/* first load */'))
+
         # Touch a source file the way an editor would.
         edited = os.path.join(src_root, 'battle_conquest', 'battle_reports.py')
         os.utime(edited, (os.path.getatime(edited), os.path.getmtime(edited) + 10))
