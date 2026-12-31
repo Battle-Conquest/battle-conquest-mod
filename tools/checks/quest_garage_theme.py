@@ -106,7 +106,7 @@ def check_quest_garage_theme():
         data['battle_feedback'] = {'stage': 'received', 'source': 'site', 'mode': 'other', 'totals': {'damage_dealt': 28000}}
         content.render(data, 596)
         confirmed = u'\n'.join(component.text for component in descendants(content.node) if not component.window)
-        check('site data replaces the provisional card without accumulating battle history',
+        check('site data replaces the provisional card without accumulating previous results',
               '28 000' in confirmed and '28 806' not in confirmed and 'LAST BATTLE - Battle-Conquest' in confirmed
               and confirmed.count('28 000') == 1)
         check('new status messages wrap inside their native cards', not any(component.clipped() for component in descendants(content.node)))

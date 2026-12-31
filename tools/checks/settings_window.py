@@ -211,6 +211,8 @@ def check_settings_window():
             places.remember('Battle-Conquest', ['random', 'onslaught'], 'd' * 64)
             window._check_state()
             page = api.templates[-1]
+            check('the linked page keeps the website action and a read-only sending column',
+                  (PAGE_VAR, 'Open') in _buttons(page['column1']) and not _buttons(page['column2']))
             check('a linked game offers to unlink', (UNLINK_VAR, 'Unlink') in _buttons(page['column1']))
             check('and names what it sends', u'Sending: random, onslaught battles' in _texts(page['column1']))
 

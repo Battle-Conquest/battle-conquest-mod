@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from checks.battle_fixtures import ACCOUNT, Bonus, owned, results
 from checks.common import check
 from checks.owner_isolation import fixture, raw, OTHER
-from checks.report_sender import HERE, _answer
+from checks.report_sender import HERE, _answer, _sender
 
 
 @contextmanager
@@ -42,7 +42,7 @@ def check_duplicate_queue_writes():
     try:
         reports = [owned(report_of(results(arenaUniqueID=i), constants=Bonus))
                    for i in range(1, module.LIMIT + 1)]
-        save(store, {'schema': module.SCHEMA, 'reports': reports, 'history': {}})
+        save(store, {'schema': module.SCHEMA, 'reports': reports})
         queue = module.Queue(store)
         module.save_json = counted
         last = reports[-1]
@@ -50,9 +50,10 @@ def check_duplicate_queue_writes():
               not any(queue.add(copy.deepcopy(last)) for _ in range(11))
               and not writes and queue.all() == reports)
 
-        richer = copy.deepcopy(last)
-        richer['history_observations']['fields']['freeXP'] = 0
-        check('local evidence alone is persisted once and keeps the previous complete copy',
+        # Enriching quest evidence also reopens the list of destinations owed.
+        richer = dict(copy.deepcopy(last), sent=[])
+        richer['quest_details'].setdefault('metrics', {})['shots'] = 0
+        check('new quest evidence is persisted once and keeps the previous complete copy',
               not queue.add(richer) and not queue.add(copy.deepcopy(richer))
               and writes == [store] and module.Queue(store).all()[-1] == richer
               and module.Queue(store + '.bak').all() == reports)
@@ -145,24 +146,39 @@ def check_owner_enrichment_write_failure():
           and restored.all()[0]['metrics'] == {'xp': 10})
 
 
-def check_history_write_retry():
+def check_queue_upgrade():
+    from battle_conquest.battle_report import report_of
+    from battle_conquest.local_store import load_json, save_json
     from battle_conquest.report_queue import Queue
+    from battle_conquest.report_wire import wire
 
     directory = tempfile.mkdtemp()
     try:
         store = os.path.join(directory, 'queue')
+        pending = owned(report_of(results(arenaUniqueID=91), constants=Bonus))
+        check('new captures contain no local table data', 'history_observations' not in pending)
+        other = owned(dict(pending, sent=[HERE], accepted_by=[HERE]), OTHER)
+        isolated = {'arena_unique_id': '92', 'quarantine': 'legacy owner is unverified'}
+        reports = [pending, other, isolated]
+        legacy = {'schema': 2, 'history': {'old': [{'arena': '90', 'mode': 'ranked'}]},
+                  'reports': [dict(r, history_observations={'fields': {'xp': 42}}) for r in reports]}
+        save_json(store, legacy)
         queue = Queue(store)
-        report = owned({'arena_unique_id': '91', 'mode': 'ranked'})
-        queue.add(report)
-        queue.mark(HERE, ['91'], account=ACCOUNT)
-        duplicate = copy.deepcopy(report)
+        check('upgrading preserves the backlog, other accounts and quarantine',
+              queue.all() == reports and queue.isolated() == 1 and load_json(store) == legacy)
         with _disk_full():
-            queue.mark(HERE, ['91'], account=ACCOUNT, confirmed=[report])
-        owner = ('eu', ACCOUNT)
-        check('a failed history-only change is retried even when every report is durable',
-              report == duplicate and queue.history(HERE, owner)
-              and not Queue(store).history(HERE, owner)
-              and not queue.add(duplicate)
-              and Queue(store).history(HERE, owner) == queue.history(HERE, owner))
+            check('an unsuccessful upgrade keeps the old file recoverable',
+                  not queue.add(copy.deepcopy(pending)) and load_json(store) == legacy)
+        check('the next duplicate retries cleanup and preserves the previous file',
+              not queue.add(copy.deepcopy(pending)) and load_json(store + '.bak') == legacy
+              and load_json(store) == {'schema': 2, 'reports': reports})
+
+        session, sender = _sender(Queue(store))
+        sender.drain()
+        check('only the outstanding battle is sent with its quest evidence',
+              len(session.sent) == 1 and session.sent[0]['body']['battles'] == [wire(pending)])
+        _answer(session, 200, {'results': [{'index': 0, 'status': 'accepted'}]})
+        check('a confirmation leaves only other owners and isolated reports on disk',
+              load_json(store) == {'schema': 2, 'reports': [other, isolated]})
     finally:
         shutil.rmtree(directory)

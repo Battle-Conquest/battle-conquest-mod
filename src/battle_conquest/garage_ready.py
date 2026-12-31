@@ -70,8 +70,7 @@ class DetailsReady(object):
             self.leave()
 
     def __call__(self):
-        if (not garage_ready() or self.account.live_account != self.account.account
-                or (self.panel.input_blocked and self.panel.input_blocked())):
+        if not garage_ready() or self.account.live_account != self.account.account:
             return False
         try:
             from gui.Scaleform.lobby_entry import getLobbyStateMachine

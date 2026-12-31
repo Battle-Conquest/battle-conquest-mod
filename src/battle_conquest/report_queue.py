@@ -12,7 +12,7 @@ import copy
 import logging
 import os
 
-from battle_conquest import battle_history, config
+from battle_conquest import config
 from battle_conquest.battle_owner import account_id, report_owner
 from battle_conquest.local_store import load_json, save_json
 from battle_conquest.quest_details import fill
@@ -67,14 +67,9 @@ def deduplicate(reports):
     seen = {}
     out = []
     for report in reports:
-        arena_id = report.get('arena_unique_id')
         identity = report_key(report)
         if identity in seen:
             first = seen[identity]
-            local = report.get('history_observations')
-            if isinstance(local, dict):
-                first['history_observations'] = battle_history.merge_observations(
-                    first.get('history_observations'), local)
             if isinstance(report.get('quest_details'), dict):
                 known = first.get('quest_details', {})
                 enriched = fill(known, report['quest_details'])
@@ -97,7 +92,6 @@ class Queue(object):
         self._store = store
         self._writable = True
         self._needs_save = False
-        self._history = {}
         self._reports = self._read()
         self._snapshot_reports()
 
@@ -130,14 +124,12 @@ class Queue(object):
         if not isinstance(reports, list):
             self._writable = False
             return []
-        history = payload.get('history')
-        if payload['schema'] == SCHEMA and isinstance(history, dict):
-            for scope, rows in history.items():
-                rows = battle_history.read_rows(rows)
-                if rows:
-                    self._history[scope] = rows
         reports = [report for report in reports if isinstance(report, dict)]
         for report in reports:
+            # Drop obsolete display data on the next atomic queue write.
+            if 'history_observations' in report:
+                del report['history_observations']
+                self._needs_save = True
             if not report.get('quarantine') and (payload['schema'] == 1 or report_owner(report) is None):
                 report['quarantine'] = 'legacy owner is unverified'
                 self._needs_save = True
@@ -147,7 +139,7 @@ class Queue(object):
         # A migration, a normalized queue or a backup read still needs its
         # first complete write, even if the next capture is a duplicate.
         if (payload['schema'] != SCHEMA or len(reports) != len(payload['reports'])
-                or self._history != payload.get('history', {}) or not os.path.exists(self._store)):
+                or payload.get('history') or not os.path.exists(self._store)):
             self._needs_save = True
         return reports
 
@@ -183,7 +175,7 @@ class Queue(object):
                 if report_owner(report) is not None and report.get('mode') in wanted
                 and key not in (report.get('sent') or [])]
 
-    def mark(self, key, arena_ids, account=None, snapshots=None, region=None, confirmed=()):
+    def mark(self, key, arena_ids, account=None, snapshots=None, region=None):
         """Remember that a destination has taken these, whatever its verdict.
 
         Accepted, duplicate and rejected are all final answers, so all three
@@ -194,19 +186,10 @@ class Queue(object):
         identity = (region or config.REGION, str(account))
         if not taken:
             return
-        # A local observation can be enriched while the batch is in flight.
-        # It describes the same battle without requiring another HTTP send.
-        confirmed = dict((report['arena_unique_id'], report) for report in confirmed
-                         if report_owner(report) == identity and report['arena_unique_id'] in taken)
         for report in self._reports:
             arena = report.get('arena_unique_id')
             if report_owner(report) != identity or arena not in taken:
                 continue
-            if arena in confirmed and isinstance(report.get('history_observations'), dict):
-                sent_report = confirmed[arena]
-                local = battle_history.merge_observations(sent_report.get('history_observations'),
-                                                          report['history_observations'])
-                confirmed[arena] = dict(sent_report, history_observations=local)
             # This acknowledgement may wait behind other batches. Preserve
             # only a known acceptance as permission to send new fields later.
             accepted = report.get('accepted_by')
@@ -227,21 +210,7 @@ class Queue(object):
                 sent = report['sent'] = []
             if key not in sent:
                 sent.append(key)
-        if confirmed:
-            scope = battle_history.scope_key(key, identity)
-            self._history[scope] = battle_history.remember(self._history.get(scope, ()), confirmed.values())
         self.save()
-
-    def history(self, url, owner):
-        return copy.deepcopy(self._history.get(battle_history.scope_key(url, owner), []))
-
-    def clear_history(self, url, owner):
-        scope = battle_history.scope_key(url, owner)
-        rows = self._history.pop(scope, None)
-        if rows is None or self.save():
-            return True
-        self._history[scope] = rows
-        return False
 
     def settle(self, owed, account=None, region=None):
         """Settle only this owner's acknowledgements; a pause preserves backlog."""
@@ -269,13 +238,12 @@ class Queue(object):
         if not self._writable:
             return False
         try:
-            save_json(self._store, {'schema': SCHEMA, 'reports': self._reports,
-                                    'history': self._history})
+            save_json(self._store, {'schema': SCHEMA, 'reports': self._reports})
             self._snapshot_reports()
             self._needs_save = False
             return True
         except (IOError, OSError):
-            # The failed write may concern only history or a different owner.
+            # A duplicate from another owner must still retry this write.
             self._needs_save = True
             _logger.error('could not persist the battle queue; check disk space and permissions')
             return False

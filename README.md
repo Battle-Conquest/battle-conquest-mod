@@ -158,16 +158,13 @@ This optional check reads local sources and never downloads or vendors that mod.
 Real WoT rendering, Gameface input, Unicum coexistence and return from battle
 still require in-game acceptance; browser and Python fakes do not replace it.
 
-**Battle History** is available in the garage through the Battle-Conquest
-settings page when a supported mod settings menu is already installed. This
-menu is separate from the Battle-Conquest ZIP. If your setup already provides
-a supported menu, no additional installation is needed.
+If a supported mod settings menu is already installed, you can use the
+Battle-Conquest settings page in the garage. The menu is separate from the ZIP.
 
 | Line | What it says or does |
 |---|---|
 | Account | linked, not linked, or waiting for you to confirm in the browser; **Link**, **Unlink** or **Cancel** |
 | Sending | the modes the site scores, or *paused* |
-| **Sending → Battle history → Open** | opens a local garage window with up to 10 recent battles for the current account that the site has confirmed. Pending reports are excluded. |
 | Your battles on the site | **Open** shows your battles in your browser, where you can also revoke access |
 | Last sent | when the last batch left this session, and what the site made of it |
 | Waiting to be sent | battles of the account logged in still in the queue |
