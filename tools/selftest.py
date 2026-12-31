@@ -63,7 +63,9 @@ from checks.owner_review import (check_owner_unknown_notification, check_owner_i
                                  check_owner_invalid_legacy_refresh, check_owner_settings_scope)
 from checks.owner_migration_review import (check_legacy_unlink_race, check_legacy_unlink_restart,
                                            check_legacy_unlink_owner_scope)
-from checks.queue_write_review import check_owner_capture_write_failure, check_owner_enrichment_write_failure
+from checks.queue_write_review import (check_duplicate_queue_recovery, check_duplicate_queue_writes,
+                                       check_history_write_retry,
+                                       check_owner_capture_write_failure, check_owner_enrichment_write_failure)
 from checks.engine import FakeBigWorld
 from checks.event_modes import check_dynamic_events
 from checks.mod_updates import (check_mod_updates_contract, check_mod_updates_garage,
@@ -168,6 +170,9 @@ def main():
         check_recovery_review_http_generations()
         check_recovery()
         check_receipts()
+        check_duplicate_queue_writes()
+        check_duplicate_queue_recovery()
+        check_history_write_retry()
         check_owner_capture_write_failure()
         check_owner_enrichment_write_failure()
         check_legacy_unlink_race()

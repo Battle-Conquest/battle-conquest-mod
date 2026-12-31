@@ -96,9 +96,20 @@ class Queue(object):
     def __init__(self, store=STORE):
         self._store = store
         self._writable = True
+        self._needs_save = False
         self._history = {}
         self._reports = self._read()
-        self._durable = dict((report_key(r), copy.deepcopy(r)) for r in self._reports)
+        self._snapshot_reports()
+
+    def _snapshot_reports(self):
+        # Share the recovery snapshots with the ordered comparison. Reports
+        # also have live references outside the queue (e.g. event resolution).
+        self._saved_reports = []
+        self._durable = {}
+        for report in self._reports:
+            saved = copy.deepcopy(report)
+            self._saved_reports.append(saved)
+            self._durable[report_key(report)] = saved
 
     def _read(self):
         try:
@@ -127,11 +138,18 @@ class Queue(object):
                     self._history[scope] = rows
         reports = [report for report in reports if isinstance(report, dict)]
         for report in reports:
-            if payload['schema'] == 1 or report_owner(report) is None:
-                report['quarantine'] = report.get('quarantine') or 'legacy owner is unverified'
+            if not report.get('quarantine') and (payload['schema'] == 1 or report_owner(report) is None):
+                report['quarantine'] = 'legacy owner is unverified'
+                self._needs_save = True
         if any(report.get('quarantine') for report in reports):
             _logger.warning('unverified battle owners are isolated in the local queue')
-        return trim(deduplicate(reports))
+        reports = trim(deduplicate(reports))
+        # A migration, a normalized queue or a backup read still needs its
+        # first complete write, even if the next capture is a duplicate.
+        if (payload['schema'] != SCHEMA or len(reports) != len(payload['reports'])
+                or self._history != payload.get('history', {}) or not os.path.exists(self._store)):
+            self._needs_save = True
+        return reports
 
     def all(self):
         return list(self._reports)
@@ -144,6 +162,9 @@ class Queue(object):
         if report_owner(report) is None:
             report['quarantine'] = report.get('quarantine') or 'owner is unverified'
         key = report_key(report)
+        if (not self._needs_save and self._durable.get(key) == report
+                and self._reports == self._saved_reports):
+            return False
         known = any(report_key(r) == key for r in self._reports)
         self._reports = trim(deduplicate(self._reports + [report]))
         # The cache already delivered (and may have acknowledged) this result.
@@ -250,9 +271,12 @@ class Queue(object):
         try:
             save_json(self._store, {'schema': SCHEMA, 'reports': self._reports,
                                     'history': self._history})
-            self._durable = dict((report_key(r), copy.deepcopy(r)) for r in self._reports)
+            self._snapshot_reports()
+            self._needs_save = False
             return True
         except (IOError, OSError):
+            # The failed write may concern only history or a different owner.
+            self._needs_save = True
             _logger.error('could not persist the battle queue; check disk space and permissions')
             return False
 
