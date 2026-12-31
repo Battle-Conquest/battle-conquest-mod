@@ -41,7 +41,6 @@ from checks.quest_garage import check_quest_garage, check_quest_garage_age, chec
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
 from checks.report_sender_responses import check_live_account_before_delivery, check_report_sender_responses
-from checks.battle_history import check_battle_history_delivery, check_battle_history_window
 from checks.quest_garage_scroll import check_quest_garage_scroll
 from checks.quest_garage_theme import check_quest_garage_theme
 from checks.i18n import check_i18n
@@ -65,7 +64,7 @@ from checks.owner_review import (check_owner_unknown_notification, check_owner_i
 from checks.owner_migration_review import (check_legacy_unlink_race, check_legacy_unlink_restart,
                                            check_legacy_unlink_owner_scope)
 from checks.queue_write_review import (check_duplicate_queue_recovery, check_duplicate_queue_writes,
-                                       check_history_write_retry,
+                                       check_queue_upgrade,
                                        check_owner_capture_write_failure, check_owner_enrichment_write_failure)
 from checks.engine import FakeBigWorld
 from checks.event_modes import check_dynamic_events
@@ -173,7 +172,7 @@ def main():
         check_receipts()
         check_duplicate_queue_writes()
         check_duplicate_queue_recovery()
-        check_history_write_retry()
+        check_queue_upgrade()
         check_owner_capture_write_failure()
         check_owner_enrichment_write_failure()
         check_legacy_unlink_race()
@@ -221,8 +220,6 @@ def main():
         check_sender_after_capture()
         check_report_sender_responses()
         check_live_account_before_delivery()
-        check_battle_history_delivery()
-        check_battle_history_window()
         check_quest_garage_scroll()
         check_quest_garage_theme()
         check_i18n()
