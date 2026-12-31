@@ -133,3 +133,71 @@ def check_garage_card_settings():
         (mods_list.BigWorld, runtime.BigWorld, mods_list.time, previous_open,
          garage_display.at_garage, garage_display.garage_ready) = standing
         mods_list._last_open[:] = previous_open
+
+
+def check_garage_website():
+    import BigWorld
+
+    from battle_conquest import garage_display
+    from battle_conquest.runtime.session import Session
+
+    session = Session(121)
+    account = type('Account', (object,), {'account': '123', 'live_account': '123'})()
+    places = type('Places', (object,), {'current': None})()
+    panel = type('Panel', (object,), {'close': lambda self: None})()
+    view = garage_display.Displays(session, account, places, None, panel, preferences=object())
+    view.scope, view.scope_key = 'unlinked', (123, None)
+    view.garage = type('Garage', (object,), {})()
+    view.garage.ready = lambda: False
+    session.on_close(view.close)
+
+    payload = {'scope': view.scope, 'action': 'website', 'selection': 'https://example.test'}
+    opened = []
+    home = 'https://battle-conquest.eu/'
+    standing = (garage_display.at_garage, garage_display.garage_ready)
+    previous = getattr(BigWorld, 'wg_openWebBrowser', None)
+    pending, fetched = dict(BigWorld.pending), list(BigWorld.fetched)
+    BigWorld.wg_openWebBrowser = opened.append
+    garage_display.at_garage = garage_display.garage_ready = lambda: True
+    try:
+        view.command(dict(payload, scope='old'))
+        panel.open_site()
+        check('stale cards and unavailable native details cannot open the site', not opened)
+
+        view.command(payload)
+        check('the unlinked card opens the fixed public home in the system browser', opened == [home])
+
+        places.current = type('Link', (object,), {'secret': 'a' * 64})()
+        view.scope, view.scope_key = 'linked', (123, places.current.secret)
+        view.command(payload)
+        check('the old card scope is discarded after linking', opened == [home])
+
+        view.garage.ready = lambda: True
+        payload['scope'] = view.scope
+        view.command(payload)
+        panel.open_site()
+        check('the linked card and native details each open the public home with no account or link data',
+              opened == [home] * 3)
+
+        account.live_account = '456'
+        view.command(payload)
+        panel.open_site()
+        account.live_account = account.account
+        garage_display.at_garage = lambda: False
+        view.command(payload)
+        panel.open_site()
+        check('account changes and leaving the garage block both links', opened == [home] * 3)
+
+        garage_display.at_garage = lambda: True
+        session.close()
+        view.command(payload)
+        panel.open_site()
+        check('closing the session disables both links and opening the site schedules no work',
+              opened == [home] * 3 and BigWorld.pending == pending and BigWorld.fetched == fetched)
+    finally:
+        session.close()
+        garage_display.at_garage, garage_display.garage_ready = standing
+        if previous is None:
+            del BigWorld.wg_openWebBrowser
+        else:
+            BigWorld.wg_openWebBrowser = previous

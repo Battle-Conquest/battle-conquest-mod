@@ -35,7 +35,6 @@ from checks.catalog_tester import check_catalog_tester
 from checks.common import REPO, check, render_stub
 from checks.tournament_tracking import check_tournament_tracking
 from checks.garage_history import check_garage_history
-from checks.site_browser import check_site_browser
 from checks.quest_garage import check_quest_garage, check_quest_garage_age, check_quest_garage_panel, check_quest_garage_platoon
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
@@ -108,7 +107,7 @@ from checks.settings_window import (check_settings_window, check_settings_window
 from checks.garage_display import check_garage_displays, check_garage_auto_selection, check_garage_gameface, check_garage_settings
 from checks.garage_fallback import (check_garage_fallback_startup, check_garage_fallback_transitions,
                                    check_garage_fallback_restart, check_garage_fallback_atomic_preferences)
-from checks.garage_card import check_garage_card_settings, check_garage_card_ownership
+from checks.garage_card import check_garage_card_settings, check_garage_card_ownership, check_garage_website
 from checks.site_link import (check_site_link_gives_up, check_site_link_needs_an_account,
                               check_site_link_unlinks, check_site_link_url, check_site_link_verifies,
                               check_site_link_waiting, check_site_link_writes_the_destination,
@@ -187,7 +186,6 @@ def main():
         check_catalog_tester()
         check_session_patches()
         check_garage_displays()
-        check_site_browser()
         check_garage_fallback_startup()
         check_garage_fallback_transitions()
         check_garage_fallback_restart()
@@ -197,6 +195,7 @@ def main():
         check_garage_settings()
         check_garage_card_settings()
         check_garage_card_ownership()
+        check_garage_website()
         check_battle_feedback()
         check_battle_feedback_refresh()
         check_garage_finished_selection()

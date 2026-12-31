@@ -3,12 +3,11 @@ import logging
 import time
 import uuid
 
-from battle_conquest import config, tournament_tracking
+from battle_conquest import config, site_link, tournament_tracking
 from battle_conquest.display_preferences import Preferences
 from battle_conquest.garage_ready import DetailsReady, garage_ready
 from battle_conquest.i18n import locale, tr
-from battle_conquest.notices import link_info, site_unavailable
-from battle_conquest.site_browser import SiteBrowser
+from battle_conquest.notices import link_info
 from battle_conquest.quest_garage_text import metric_value, pending_values, progress_text, show_estimate, status_line
 from battle_conquest.report_sender import account_number, at_garage
 
@@ -17,7 +16,7 @@ _active = None
 CARD_LOADING_GRACE = 30.0
 
 LABELS = ('Link my account', 'Account: confirm in your browser', 'Cancel', 'Details',
-          'Open Battle-Conquest in game',
+          'Open Battle-Conquest in your browser',
           'Settings', 'Close', 'No active quest', 'Choose a quest', 'Battle-Conquest', 'MOD ESTIMATE',
           'random', 'ranked', 'stronghold', 'onslaught', 'frontline', 'training', 'other',
           'Quests', 'Challenges', 'Battle FFA', 'Tournaments', 'Map', 'Choose an objective',
@@ -46,18 +45,16 @@ class Displays(object):
         self.notified = set()
         self.restore_scopes = set()
         self.panel.dismiss = self.dismiss_details
-        self.browser = SiteBrowser(session, self.site_current, site_unavailable)
         self.panel.open_site = self.open_site
 
-    def site_current(self):
+    def open_site(self, from_card=False):
         current = self.places.current
-        return (at_garage() and self.account_id() is not None
+        account = self.account_id()
+        if (self.session.alive and at_garage() and account is not None
                 and self.account.live_account == self.account.account
-                and self.scope_key == (self.account_id(), current.secret if current else None))
-
-    def open_site(self):
-        if self.garage is not None and self.garage.ready():
-            self.browser.open()
+                and self.scope_key == (account, current.secret if current else None)
+                and (from_card or (self.garage is not None and self.garage.ready()))):
+            site_link.open_url(config.OFFICIAL_SITE + '/')
 
     def account_id(self):
         return account_number(getattr(self.account, 'account', None))
@@ -109,8 +106,6 @@ class Displays(object):
 
     def render(self, garage):
         self.garage = garage
-        if self.browser.attempt is not None and not self.site_current():
-            self.browser.close()
         current = self.places.current
         key = (self.account_id(), current.secret if current else None)
         if key != self.scope_key:
@@ -193,9 +188,7 @@ class Displays(object):
         elif action == 'details':
             self.switch('details', True)
         elif action == 'website':
-            # The card has its own garage and scope checks in accepts().
-            # Only the floating native panel needs DetailsReady.
-            self.browser.open()
+            self.open_site(from_card=True)
         elif action == 'link':
             self.site.start()
         elif action == 'cancel':
@@ -218,7 +211,6 @@ class Displays(object):
 
     def close(self):
         global _active
-        self.browser.close()
         if self.bridge is not None:
             self.bridge.close()
         self.panel.close()

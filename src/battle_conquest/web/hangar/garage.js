@@ -287,8 +287,8 @@ function render(data) {
     options.setAttribute('lang', data.language || 'en');
     root.style.display = data.shown ? '' : 'none';
     settings.setAttribute('aria-label', label('Settings')); settings.title = label('Settings');
-    website.setAttribute('aria-label', label('Open Battle-Conquest in game'));
-    website.title = label('Open Battle-Conquest in game');
+    website.setAttribute('aria-label', label('Open Battle-Conquest in your browser'));
+    website.title = label('Open Battle-Conquest in your browser');
     close.setAttribute('aria-label', label('Close')); close.title = label('Close');
     buttonText(link, label(data.running ? 'Cancel' : 'Link my account'));
     link.style.display = data.linked ? 'none' : '';
