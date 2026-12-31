@@ -126,9 +126,10 @@ class Displays(object):
             push(tr('Battle-Conquest: integrated card unavailable; using the detailed window.'), warning=True)
         # A reply can render between the route change and the next tick.
         # Automatic fallback dismissal on card recovery is not a user close.
-        self.panel.visible(foreground and self.allowed and (self.switches()['details'] or fallback),
-                           preserve_draft=self.preserve_draft or self.allowed)
-        self.panel.render(garage)
+        show_details = foreground and self.allowed and (self.switches()['details'] or fallback)
+        self.panel.visible(show_details, preserve_draft=self.preserve_draft or self.allowed)
+        if show_details:
+            self.panel.render(garage)
         if self.bridge is not None:
             self.bridge.publish(self.snapshot(ready))
 
@@ -230,5 +231,7 @@ def install(session, account, places, sender, site, input_blocked=None):
     garage = Garage(session, account, places, displays, ready=DetailsReady(session, displays.panel, account))
     displays.panel.garage = garage
     garage.install(sender)
-    session.repeat(2.0, displays.bridge.refresh)
+    # Only the development bootstrap starts numbered generations (from 1).
+    if session.generation > 0:
+        session.repeat(2.0, displays.bridge.refresh)
     return garage
