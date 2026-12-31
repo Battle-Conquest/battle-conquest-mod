@@ -81,12 +81,13 @@ def pending_values(data, tracking=False):
 
 
 def full_metric(score, metric):
-    return (score and score.get('available') and score.get('comparable') is not False
+    # Only a usable official total can hide the estimate and its timestamp.
+    return (score and score.get('available') is True and score.get('comparable', True) is True
             and score_number(score.get('totals', {}).get(metric)))
 
 
 def show_estimate(player, metric):
-    return not player.get('participant') or not full_metric(player.get('official'), metric)
+    return player.get('participant') is not True or not full_metric(player.get('official'), metric)
 
 
 def progress_text(value, pending, key, format_number=unicode):

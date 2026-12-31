@@ -93,7 +93,9 @@ function placement() {
     geometry.push(...items);
     const now = Date.now();
     if (lastLayout && now - lastCheck < 2000 && now >= lastCheck && geometry.length === lastLayout.length
-            && geometry.every((value, i) => value === lastLayout[i])) return false;
+            && geometry.every((value, i) => value === lastLayout[i])
+            // Unicum can reattach the same widget without resizing it.
+            && (!layoutAvailable || items.every((item, i) => column.children[i + 1] === item))) return false;
     root.style.width = `${width}rem`;
     const style = getComputedStyle(root);
     const box = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)

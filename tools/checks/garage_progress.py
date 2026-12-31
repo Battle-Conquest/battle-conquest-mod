@@ -59,11 +59,18 @@ def check_garage_progress():
         check('an ambiguous participant flag cannot confirm progress',
               'percent' not in row() and 'remaining' not in row() and not row()['pending'])
         player['participant'] = True
+        player['estimate'] = dict(score, totals={'damage_dealt': 26}, updated_at='1970-01-01 00:00:19')
         for field, value in (('comparable', 0), ('available', 'false')):
             player['official'] = dict(score, **{field: value})
             item = row()
             check('ambiguous %s suppresses progress' % field,
                   item['values']['official'] == '?' and 'percent' not in item and 'remaining' not in item)
+            check('an ambiguous official score keeps the valid estimate and its age',
+                  item['values']['estimate'] == '26' and display.snapshot(True)['status'].endswith('1 h 2 min ago'))
+        player['official'] = score
+        check('confirmed zero hides the estimate and its timestamp',
+              'estimate' not in row()['values'] and display.snapshot(True)['status'].endswith('1 h 1 min ago'))
+        del player['estimate']
         for flag in ('', 0, 'rule_violation'):
             player['official'] = dict(score, disqualified=flag)
             check('an ambiguous disqualification flag cannot confirm progress',
