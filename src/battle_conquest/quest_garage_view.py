@@ -119,6 +119,9 @@ class Panel(object):
                 return
         if self.root is not None:
             was_visible = self.root.visible
+            # An explicit close can still discard a draft suspended in battle.
+            if not visible and not was_visible and (preserve_draft or self.editing is None):
+                return
             self.root.visible = visible
             if not visible:
                 self.content.focus = None
@@ -155,7 +158,7 @@ class Panel(object):
 
     def render(self, garage):
         self.garage = garage
-        if self.root is None:
+        if self.root is None or not self.root.visible:
             return
         data = garage.data
         editing = self.editing is not None

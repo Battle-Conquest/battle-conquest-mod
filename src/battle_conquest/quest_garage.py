@@ -222,7 +222,8 @@ class Garage(object):
             self.busy = None
             code = getattr(response, 'responseCode', None)
             data = answer(response)
-            if code == 200 and is_snapshot(data):
+            valid = code == 200 and is_snapshot(data)
+            if valid:
                 i18n.accept(data, key[0], key[2])
             if code == 404:
                 # Older servers may not expose garage tracking. Keep the last
@@ -235,7 +236,7 @@ class Garage(object):
                 self.offline = False
                 self.conflict = True
                 self.error = 'Configuration changed elsewhere. Click Reload before editing.'
-            elif code != 200 or not is_snapshot(data):
+            elif not valid:
                 self.offline = code != 422
                 # An unsuccessful poll cannot replace the instructions for a blocked write.
                 if not self.conflict:
@@ -269,7 +270,7 @@ class Garage(object):
                 self.view.render(self)
             if self.refresh_pending:
                 self.session.callback(0.0, lambda: self.poll(force=True))
-            elif payload is None and code == 200 and is_snapshot(data) and not self.conflict and data.get('automatic_selection'):
+            elif payload is None and valid and not self.conflict and data.get('automatic_selection'):
                 self.session.callback(0.0, self.auto_select)
 
         try:

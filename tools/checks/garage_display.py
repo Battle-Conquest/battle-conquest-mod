@@ -7,7 +7,7 @@ import tempfile
 import types
 
 from checks.common import check
-from checks.engine import FakeEvent
+from checks.engine import FakeBigWorld, FakeEvent
 from checks.report_sender import _Session, _Response
 
 
@@ -188,7 +188,7 @@ def check_garage_auto_selection():
 
 
 def check_garage_gameface():
-    from battle_conquest.hangar_inject import Bridge, REGISTRY
+    from battle_conquest.hangar_inject import Bridge
     from battle_conquest.runtime.session import Session
     names = ('openwg_gameface', 'frameworks.wulf', 'gui.impl.lobby.hangar.presenters.vehicle_menu_presenter', 'gui.impl.pub.view_component')
     modules = set(names)
@@ -277,16 +277,53 @@ def check_garage_gameface():
         session.close()
         check('teardown stops JavaScript and restores the original presenter',
               model.values[1] == 0 and Presenter.__dict__['_getChildComponents'] is original)
-        session = Session(1048)
-        bridge = Bridge(session)
-        bridge.install()
-        check('reload adopts live models without stacking a second child', len(getattr(Presenter, REGISTRY)) == 2)
-        bridge.close()
-        session.close()
+        check_resource_watcher()
     finally:
         for name, value in standing.items():
             if value is None: sys.modules.pop(name, None)
             else: sys.modules[name] = value
+
+
+def check_resource_watcher():
+    from battle_conquest import garage_display, hangar_inject
+    from battle_conquest.runtime import session as runtime
+
+    account = type('Account', (object,), {'account': None, 'on_change': lambda self, callback: None})()
+    places = type('Places', (object,), {'current': None, 'linked': False})()
+    site = type('Site', (object,), {'running': False})()
+    active, engine, read = garage_display._active, runtime.BigWorld, hangar_inject.read
+    try:
+        for generation, expected_reads in ((None, 0), (0, 90), (1048, 90)):
+            runtime.BigWorld = scheduler = FakeBigWorld()
+            reads = []
+            hangar_inject.read = lambda name: reads.append(name) or read(name)
+            session = runtime.Session(generation)
+            try:
+                garage = garage_display.install(session, account, places, None, site)
+                bridge = garage.view.bridge
+                check('reload adopts live models without stacking a second child',
+                      bridge.installed and len(bridge.models()) == 2)
+                check('both bootstraps load the complete card at startup',
+                      len(reads) == 3 and all(model.values[1] == bridge.revision for model in bridge.models()))
+                reads[:] = []
+                original_style = bridge.sources[1]
+                edited_style = original_style + u'\n/* CSS-only edit */'
+                def edited(name):
+                    reads.append(name)
+                    return edited_style if name.endswith('.css') else read(name)
+                hangar_inject.read = edited
+                for _ in range(30):
+                    scheduler.run_pending()
+                check('resource reads for generation %s match the bootstrap' % generation,
+                      len(reads) == expected_reads)
+                expected_style = edited_style if expected_reads else original_style
+                check('only development applies a CSS-only edit, including on first load',
+                      all(model.values[3] == expected_style for model in bridge.models()))
+            finally:
+                session.close()
+            check('closing the garage cancels its periodic callbacks', not scheduler.pending)
+    finally:
+        garage_display._active, runtime.BigWorld, hangar_inject.read = active, engine, read
 
 
 def check_garage_settings():

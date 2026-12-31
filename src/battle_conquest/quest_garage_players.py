@@ -137,9 +137,18 @@ class Picker(object):
     def fit(self, node, value, width):
         value = native_text(value)
         node.text = value
-        while value and text_pixels(node)[0] > width:
-            value = value[:-1]
-            node.text = value + u'\u2026'
+        if not value or text_pixels(node)[0] <= width:
+            return
+        # Measure the ellipsis with each prefix in the current native font.
+        low, high = 0, len(value)
+        while high - low > 1:
+            middle = (low + high) // 2
+            node.text = value[:middle] + u'\u2026'
+            if text_pixels(node)[0] <= width:
+                low = middle
+            else:
+                high = middle
+        node.text = value[:low] + u'\u2026'
 
     def layout(self, width):
         y, actions = 0, []

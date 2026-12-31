@@ -67,7 +67,8 @@ def main():
         game = os.path.join(workdir, 'game')
         os.makedirs(game)
         os.chdir(game)
-        install_fake_client(FakeBigWorld())
+        engine = FakeBigWorld()
+        install_fake_client(engine)
         sys.path.insert(0, os.path.join(res, 'scripts', 'client'))
 
         entry = imp.load_compiled('mod_battle_conquest',
@@ -89,6 +90,14 @@ def main():
         check('the entry point started the mod', entry._loaded is battle_conquest and battle_conquest._session is not None)
         check('the entry point carries the released version',
               entry.__version__ == battle_conquest.VERSION == metadata.findtext('version'))
+        from battle_conquest import hangar_inject
+        reads, read = [], hangar_inject.read
+        try:
+            hangar_inject.read = lambda name: reads.append(name) or read(name)
+            engine.run_pending()
+            check('the released entry point does not poll garage resources after startup', not reads)
+        finally:
+            hangar_inject.read = read
         entry.fini()
         check('the entry point stops the mod', entry._loaded is None and battle_conquest._session is None)
         check('the released package restores the original result hook by identity',

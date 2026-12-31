@@ -35,6 +35,7 @@ from checks.catalog_tester import check_catalog_tester
 from checks.common import REPO, check, render_stub
 from checks.tournament_tracking import check_tournament_tracking
 from checks.garage_history import check_garage_history
+from checks.garage_background import check_garage_background, check_garage_validation
 from checks.quest_garage import check_quest_garage, check_quest_garage_age, check_quest_garage_panel, check_quest_garage_platoon
 from checks.quest_garage_input import check_quest_garage_input
 from checks.garage_ready import check_garage_ready, check_sender_after_capture
@@ -186,6 +187,8 @@ def main():
         check_catalog_tester()
         check_session_patches()
         check_garage_displays()
+        check_garage_background()
+        check_garage_validation()
         check_garage_fallback_startup()
         check_garage_fallback_transitions()
         check_garage_fallback_restart()
@@ -308,6 +311,13 @@ def main():
 
         first_hook = FakeBattleResultsService.__dict__['postResult']
         generation_before = stub._generation
+
+        with open(os.path.join(src_root, 'battle_conquest', 'web', 'hangar', 'garage.css'), 'a') as handle:
+            handle.write('\n/* first load */')
+        bigworld.run_pending()
+        bridge = stub._loaded.garage_display._active.bridge
+        check('a CSS edit is picked up before the first Python reload',
+              stub._generation == generation_before and bridge.sources and bridge.sources[1].endswith('/* first load */'))
 
         # Touch a source file the way an editor would.
         edited = os.path.join(src_root, 'battle_conquest', 'battle_reports.py')

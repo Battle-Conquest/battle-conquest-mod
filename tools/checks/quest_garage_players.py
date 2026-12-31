@@ -23,6 +23,26 @@ class Transport(_Session):
             func()
 
 
+def check_title_fit(picker, node):
+    from battle_conquest import quest_garage_players as players
+
+    measure, calls = players.text_pixels, []
+    try:
+        players.text_pixels = lambda label: calls.append(label.text) or measure(label)
+        title = u'W' * 256
+        picker.fit(node, title, 560)
+        check('a long title needs at most nine native measurements and keeps the longest fitting prefix',
+              len(calls) <= 9 and node.text == title[:len(node.text) - 1] + u'\u2026' and measure(node)[0] <= 560
+              and node.stringDimensions(title[:len(node.text)] + u'\u2026')[0] > 560)
+        calls[:] = []
+        picker.fit(node, u'Pe\u0301riode', node.stringDimensions(u'P\u00e9riode')[0])
+        check('an exact fit preserves normalized text in one measurement', calls == [u'P\u00e9riode'] and node.text == calls[0])
+        picker.fit(node, title, node.stringDimensions(u'\u2026')[0])
+        check('a narrow field can show just the ellipsis', node.text == u'\u2026')
+    finally:
+        players.text_pixels = measure
+
+
 def check_quest_garage_players():
     from battle_conquest.quest_garage import Garage
     from battle_conquest.quest_garage_view import Panel
@@ -36,6 +56,7 @@ def check_quest_garage_players():
     panel = Panel(None, store=os.path.join(os.getcwd(), 'player-search-panel.json'))
     try:
         panel.visible(True)
+        check_title_fit(panel.picker, panel.selection)
         transport = Transport()
         account = type('Account', (object,), {'account': '500883375'})()
         places = type('Places', (object,), {'current': Destination(battles_url(), secret='a' * 64, enabled=True, modes=['random'])})()
