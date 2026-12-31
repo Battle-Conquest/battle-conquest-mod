@@ -35,6 +35,7 @@ from checks.catalog_tester import check_catalog_tester
 from checks.common import REPO, check, render_stub
 from checks.tournament_tracking import check_tournament_tracking
 from checks.garage_history import check_garage_history
+from checks.garage_progress import check_garage_progress, check_compact_mode
 from checks.garage_background import check_garage_background, check_garage_validation
 from checks.quest_garage import check_quest_garage, check_quest_garage_age, check_quest_garage_panel, check_quest_garage_platoon
 from checks.quest_garage_input import check_quest_garage_input
@@ -211,6 +212,8 @@ def main():
         check_quest_garage()
         check_tournament_tracking()
         check_garage_history()
+        check_garage_progress()
+        check_compact_mode()
         check_quest_garage_age()
         check_quest_garage_panel()
         check_quest_garage_input()

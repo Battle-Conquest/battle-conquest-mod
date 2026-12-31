@@ -8,20 +8,49 @@ from battle_conquest.display_preferences import Preferences
 from battle_conquest.garage_ready import DetailsReady, garage_ready
 from battle_conquest.i18n import locale, tr
 from battle_conquest.notices import link_info
-from battle_conquest.quest_garage_text import metric_value, pending_values, progress_text, show_estimate, status_line
+from battle_conquest.quest_garage_content import criterion_name, number, pending_label, remaining
+from battle_conquest.quest_garage_selector import description
+from battle_conquest.quest_garage_text import card_status, metric_value, pending_values, show_estimate
 from battle_conquest.report_sender import account_number, at_garage
 
 _logger = logging.getLogger('battle_conquest.garage_display')
 _active = None
 CARD_LOADING_GRACE = 30.0
 
-LABELS = ('Link my account', 'Account: confirm in your browser', 'Cancel', 'Details',
+LABELS = ('Compact', 'Compact mode', 'Closed objectives', 'Official',
+          'Link my account', 'Account: confirm in your browser', 'Cancel', 'Details',
           'Open Battle-Conquest in your browser',
           'Settings', 'Close', 'No active quest', 'Choose a quest', 'Battle-Conquest', 'MOD ESTIMATE',
           'random', 'ranked', 'stronghold', 'onslaught', 'frontline', 'training', 'other',
           'Quests', 'Challenges', 'Battle FFA', 'Tournaments', 'Map', 'Choose an objective',
           'Unavailable', 'Reload', 'Scroll', 'Sending: paused', 'Quest tracking unavailable',
           'Configuration conflict - Reload', 'Link suspended: link this account again. Reports retained.')
+
+
+def card_choice(row):
+    closed = row.get('status') in ('receiving', 'settled', 'cancelled', 'completed', 'expired', 'failed', 'succeeded')
+    return dict(row, status=description(row), closed=closed)
+
+
+def card_criterion(data, player, pending, criterion):
+    metric, target = criterion['criterion_type'], criterion['target_value']
+    values = {}
+    for source in ('official', 'estimate'):
+        if source == 'estimate' and not show_estimate(player, metric):
+            continue
+        score = player.get(source)
+        valid = score and score.get('available') and score.get('comparable') is not False
+        values[source] = number(metric_value(score, metric)) if valid else tr(u'Unavailable')
+    row = {'label': criterion_name(data, criterion), 'target': number(target) if target is not None else u'?',
+           'values': values, 'pending': pending_label(pending, metric)}
+    official = player.get('official') or {}
+    # Use the same eligibility as Details. Never project pending or estimated
+    # points onto a confirmed total, or round an unfinished objective to 100%.
+    left = remaining(metric, official, target) if player.get('participant') else u''
+    if left:
+        row['remaining'] = left
+        row['percent'] = max(0, min(100, official['totals'][metric] * 100 // target))
+    return row
 
 
 def on_item(payload):
@@ -140,18 +169,7 @@ class Displays(object):
         # following players, link secrets or unrelated preferences to Gameface.
         player = (data.get('players') or [{}])[0]
         pending = pending_values(data) if player.get('participant') else {}
-        criteria = []
-        for criterion in data.get('criteria', []):
-            metric = criterion['criterion_type']
-            values = {}
-            for source in ('official', 'estimate'):
-                if source == 'estimate' and not show_estimate(player, metric):
-                    continue
-                score = player.get(source)
-                valid = score and score.get('available') and score.get('comparable') is not False
-                value = metric_value(score, metric) if valid else None
-                values[source] = progress_text(value, pending if source == 'official' else {}, metric)
-            criteria.append({'label': criterion.get('label', metric), 'target': criterion['target_value'], 'values': values})
+        criteria = [card_criterion(data, player, pending, criterion) for criterion in data.get('criteria', [])]
         incomplete = bool((player.get('official') or {}).get('incomplete')
                           or ((player.get('estimate') or {}).get('incomplete')
                               and any('estimate' in row['values'] for row in criteria)))
@@ -162,13 +180,15 @@ class Displays(object):
                   'Quest tracking unavailable' if garage.unavailable else
                   'Connecting...' if garage.data is None and not garage.offline else None))
         return {'scope': self.scope, 'language': locale(), 'shown': ready and self.switches()['widget'],
+                'compact': self.preferences.compact(self.account_id()),
                 'linked': linked, 'running': self.site.running, 'busy': garage.busy is not None,
                 'link_info': link_info() if not linked else '',
                 'labels': dict((label, tr(label)) for label in LABELS),
-                'selected': data.get('selected'), 'choices': [dict(row, status=tournament_tracking.choice_status(row)) for row in tournament_tracking.ordered(data.get('choices', []))],
+                'selected': data.get('selected'),
+                'choices': [card_choice(row) for row in tournament_tracking.ordered(data.get('choices', []))],
                 'automatic': data.get('automatic_selection') is not None,
                 'tracking': tournament_tracking.lines(data.get('tracking'), pending_values(data, tracking=True)),
-                'criteria': criteria, 'status': tr(notice) if notice else status_line(garage),
+                'criteria': criteria, 'status': tr(notice) if notice else card_status(garage),
                 'blocked': garage.conflict, 'has_data': garage.data is not None,
                 'incomplete': incomplete,
                 'incomplete_label': tr('Incomplete data (?)')}
@@ -186,6 +206,8 @@ class Displays(object):
             self.bridge.received(self.scope)
         elif action == 'close':
             self.switch('widget', False)
+        elif action == 'compact':
+            self.switch('compact', not self.preferences.compact(self.account_id()))
         elif action == 'details':
             self.switch('details', True)
         elif action == 'website':

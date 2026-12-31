@@ -68,6 +68,7 @@ const incomplete = node('p', 'BattleConquestGarage_muted', content);
 const footer = node('div', 'BattleConquestGarage_footer', root);
 const details = node('button', '', footer);
 const reload = node('button', '', footer);
+const compact = node('button', 'BattleConquestGarage_compact', footer);
 const status = node('p', 'BattleConquestGarage_status', root);
 status.setAttribute('role', 'status');
 status.setAttribute('aria-live', 'polite');
@@ -112,6 +113,7 @@ action(settings, () => send('settings'));
 action(website, () => { hideOptions(); send('website'); });
 action(details, () => send('details'));
 action(reload, () => send('reload'));
+action(compact, () => { hideOptions(); send('compact'); });
 action(link, () => send(state.running ? 'cancel' : 'link'));
 function focusOption(item) {
     item.focus();
@@ -176,7 +178,7 @@ const toRem = (px) => typeof viewEnv !== 'undefined' && viewEnv.pxToRem ? viewEn
 const scrolling = createGarageScrolling({root, content, column, options, toRem, shown, placeOptions, label,
     dismissOptions() { hideOptions(); choose.focus(); }});
 
-let cardKey = null;
+let cardKey = null, trackingKey = null;
 function render(data) {
     // The clock changes every second. Keep focus, scroll and in-flight clicks
     // on the existing elements when only the status text changed.
@@ -190,7 +192,11 @@ function render(data) {
     }
     if (key === cardKey && data.shown === (root.style.display !== 'none')) return;
     lastLayout = null;
-    if (state && state.scope !== data.scope) { hideOptions(); metricsKey = choicesKey = null; }
+    if (state && state.scope !== data.scope) {
+        hideOptions();
+        metricsKey = choicesKey = trackingKey = null;
+        root.scrollTop = content.scrollTop = 0;
+    }
     state = data;
     root.setAttribute('lang', data.language || 'en');
     options.setAttribute('lang', data.language || 'en');
@@ -210,10 +216,16 @@ function render(data) {
     picker.style.display = data.linked && data.has_data ? '' : 'none';
     if (!data.shown || !data.linked || !data.has_data || choose.disabled) hideOptions();
     selectedStatus.textContent = data.selected ? ((data.choices.find((row) => row.key === data.selected.key) || {}).status || '') : label('No active quest');
-    selectedStatus.style.display = data.linked ? '' : 'none';
+    selectedStatus.style.display = data.linked && selectedStatus.textContent ? '' : 'none';
     buttonText(details, label('Details')); details.style.display = data.linked ? '' : 'none';
     buttonText(reload, label('Reload')); reload.disabled = data.busy;
     reload.style.display = data.linked ? '' : 'none';
+    buttonText(compact, label('Compact'));
+    compact.style.display = data.linked ? '' : 'none';
+    compact.setAttribute('aria-label', label('Compact mode'));
+    compact.setAttribute('aria-pressed', String(Boolean(data.compact)));
+    compact.title = label('Compact mode');
+    root.classList.toggle('BattleConquestGarage__compact', Boolean(data.compact));
     const choices = JSON.stringify([data.scope, data.choices, data.selected && data.selected.key, data.labels]);
     if (choices !== choicesKey) {
         const wasOpen = options.style.display !== 'none';
@@ -236,7 +248,12 @@ function render(data) {
             const group = node('div', 'BattleConquestGarage_group', options);
             group.setAttribute('role', 'group'); group.setAttribute('aria-label', label(title));
             node('strong', 'BattleConquestGarage_groupTitle', group, label(title));
-            for (const row of rows) option(row, group);
+            for (const row of rows) if (!row.closed) option(row, group);
+            const closed = rows.filter(row => row.closed);
+            if (closed.length) {
+                node('strong', 'BattleConquestGarage_closed', group, label('Closed objectives'));
+                for (const row of closed) option(row, group);
+            }
         }
         if (wasOpen) {
             hideOptions();
@@ -244,19 +261,37 @@ function render(data) {
         }
         choicesKey = choices;
     }
-    tournament.textContent = '';
-    for (const line of data.tracking || []) node('p', '', tournament, line);
+    const tracking = JSON.stringify(data.tracking);
+    if (trackingKey !== tracking) {
+        tournament.textContent = '';
+        for (const line of data.tracking || []) node('p', '', tournament, line);
+        trackingKey = tracking;
+    }
     tournament.style.display = data.linked && data.tracking && data.tracking.length ? '' : 'none';
     const metricKey = JSON.stringify([data.criteria, data.labels]);
     if (metricKey !== metricsKey) {
         while (metrics.firstChild) metrics.removeChild(metrics.firstChild);
         for (const criterion of data.criteria) {
             const row = node('div', 'BattleConquestGarage_metric', metrics);
-            node('strong', '', row, `${criterion.label} / ${criterion.target}`);
+            const line = node('div', 'BattleConquestGarage_metricTitle', row);
+            node('strong', '', line, criterion.label);
+            const known = typeof criterion.percent === 'number';
+            if (known) node('span', 'BattleConquestGarage_percent', line, criterion.percent + '%');
             for (const source of ['official', 'estimate']) {
                 if (criterion.values[source] === undefined) continue;
+                const name = label(source === 'official' ? 'Official' : 'MOD ESTIMATE');
                 node('div', 'BattleConquestGarage_' + source, row,
-                    `${label(source === 'official' ? 'Battle-Conquest' : 'MOD ESTIMATE')}: ${criterion.values[source]}`);
+                    `${name}: ${criterion.values[source]} / ${criterion.target}`);
+            }
+            if (known) {
+                const track = node('div', 'BattleConquestGarage_progress', row);
+                track.setAttribute('aria-hidden', 'true');
+                node('div', 'BattleConquestGarage_fill', track).style.width = criterion.percent + '%';
+            }
+            if (criterion.pending || known) {
+                const summary = node('div', 'BattleConquestGarage_summary', row);
+                if (criterion.pending) node('span', 'BattleConquestGarage_pending', summary, criterion.pending);
+                if (known) node('span', 'BattleConquestGarage_remaining', summary, criterion.remaining);
             }
         }
         metricsKey = metricKey;

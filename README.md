@@ -91,6 +91,17 @@ the screen space above or below the selector. Only a list too tall for that
 space needs scrolling; the wheel moves down to reveal lower choices. **Details**
 opens and persistently enables the existing comparison window.
 
+For known cumulative objectives, the bar, percentage and amount left use only
+your confirmed official total. The percentage rounds down. Pending changes and
+mod estimates have separate labels. Closed objectives appear last within each
+category. The card shows the age of the data in seconds, then minutes, then
+hours and minutes. **Details** keeps the full clock.
+
+Choose **Compact** beside **Reload** to hide the bars, percentages and amounts
+left while keeping the scores, targets, pending changes and actions. Choose it
+again to restore the full card. This preference is local to the site, region
+and WoT account and defaults to the full card.
+
 Click the **globe** on the garage card to open **https://battle-conquest.eu/**
 in your system browser, even before linking. The **Site** button in the detailed
 window opens the same page. To link your account, use **Link my account** and
@@ -131,6 +142,8 @@ no schema migration is needed.
 Local verification: `python2.7 tools/selftest.py`, then build and release check
 as below. `tools/test_garage_card.mjs` tests the real card scripts in Playwright
 (Node 20+, `BC_PLAYWRIGHT_MODULE` and `PLAYWRIGHT_BROWSERS_PATH` when needed).
+`tools/test_garage_progress.mjs` checks stable layout cost, status updates,
+progress, compact mode and closed objectives.
 `tools/test_garage_picker.mjs` checks popup clipping, wheel input and keyboard
 navigation across resolutions and interface scales, with and without Unicum.
 `tools/test_garage_scrollbars.mjs` covers visible tracks, dragging, shared-column
@@ -212,7 +225,7 @@ Everything the mod writes is in `mods/configs/battle_conquest/`:
 | `link.json` | schema 2: separate keys, modes and pause state per site, region and WG account |
 | `battle-reports.json` | schema 2: owner-scoped pending battles and isolated reports with unverified ownership |
 | `battle-reports-refused.json` | the last batch the site could not read, kept for whoever has to find out why |
-| `garage-displays.json` | schema 1: independent card/window visibility per site, region and WG account |
+| `garage-displays.json` | schema 1: card density and independent card/window visibility per site, region and WG account |
 
 An optional local results diagnostic is available for the quest measurements
 work in [#953](https://github.com/Battle-Conquest/Battle-Conquest/issues/953).

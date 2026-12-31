@@ -94,7 +94,7 @@ try {
         assert.ok(await info.isHidden());
         assert.equal(await card.locator('script').count(), 0);
         assert.match(await card.textContent(), /20 \+ \?/);
-        assert.match(await card.textContent(), /Battle-Conquest: 100 \(\+25\)/);
+        assert.match(await card.textContent(), /Official: 100 \(\+25\) \/ 100/);
         assert.equal(await card.locator('.BattleConquestGarage_estimate').count(), 1);
         assert.deepEqual(await card.locator('.BattleConquestGarage_metric strong').evaluateAll(items =>
             items.map(el => getComputedStyle(el).fontWeight)), Array(9).fill('400'));
