@@ -60,6 +60,7 @@ def main():
             'res/gui/gen_resources/battle_conquest.json', 'res/mods/configs/res_map/battle_conquest.json',
             'res/scripts/client/battle_conquest/web/hangar/garage.js',
             'res/scripts/client/battle_conquest/web/hangar/garage_scroll.js',
+            'res/scripts/client/battle_conquest/web/hangar/garage_layout.js',
             'res/scripts/client/battle_conquest/web/hangar/garage.css')))
         check('nothing is named after unicum.gg-mod, so the two install side by side',
               not [n for n in names if 'unicum' in n.lower()])

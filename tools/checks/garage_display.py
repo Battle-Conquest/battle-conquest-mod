@@ -293,7 +293,7 @@ def check_resource_watcher():
     site = type('Site', (object,), {'running': False})()
     active, engine, read = garage_display._active, runtime.BigWorld, hangar_inject.read
     try:
-        for generation, expected_reads in ((None, 0), (0, 90), (1048, 90)):
+        for generation, expected_reads in ((None, 0), (0, 120), (1048, 120)):
             runtime.BigWorld = scheduler = FakeBigWorld()
             reads = []
             hangar_inject.read = lambda name: reads.append(name) or read(name)
@@ -304,7 +304,7 @@ def check_resource_watcher():
                 check('reload adopts live models without stacking a second child',
                       bridge.installed and len(bridge.models()) == 2)
                 check('both bootstraps load the complete card at startup',
-                      len(reads) == 3 and all(model.values[1] == bridge.revision for model in bridge.models()))
+                      len(reads) == 4 and all(model.values[1] == bridge.revision for model in bridge.models()))
                 reads[:] = []
                 original_style = bridge.sources[1]
                 edited_style = original_style + u'\n/* CSS-only edit */'
