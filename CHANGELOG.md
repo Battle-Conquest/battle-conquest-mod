@@ -41,6 +41,12 @@ This refresh keeps the same version and prerelease status. Download the ZIP agai
 
 This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
 
+### Changes in this build
+
+- Maintenance updates to the mod and its release tooling.
+
+This refresh keeps the same version and prerelease status. Download the ZIP again to replace an earlier build. In-game acceptance must be repeated.
+
 ## 1.3.5
 
 Battle-Conquest installation ZIP for **World of Tanks EU 2.4.2.2**.
