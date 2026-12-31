@@ -10,6 +10,8 @@ def native_gui():
     vertical = type('Anchors', (object,), {'TOP': 0, 'CENTER': 1, 'BOTTOM': 2})
 
     class Node(object):
+        additions = measurements = 0
+
         def __setattr__(self, name, value):
             # The client uses native enums. Bad strings must not appear to
             # switch the rendering coordinate system in a permissive fake.
@@ -32,6 +34,7 @@ def native_gui():
             self.horizontalPositionMode = self.verticalPositionMode = modes.LEGACY
             self.widthMode = self.heightMode = modes.LEGACY
         def stringDimensions(self, value):
+            Node.measurements += 1
             rows = value.split('\n')
             if getattr(self, 'font', None) == 'battle_conquest/garage.font':
                 return (max(sum(font_glyphs.get(ord(char), font_glyphs[ord('?')])[2] for char in row) for row in rows),
@@ -50,6 +53,7 @@ def native_gui():
         def height(self, value):
             self._height = value
         def addChild(self, child, name):
+            Node.additions += 1
             self.children.append((name, child))
             child.parent = self
         def delChild(self, name):

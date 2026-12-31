@@ -29,8 +29,7 @@ const heading = node('div', 'BattleConquestGarage_heading', root);
 node('strong', 'BattleConquestGarage_brand', heading, 'BC');
 const title = node('strong', 'BattleConquestGarage_title', heading, 'Battle-Conquest');
 // The garage font lacks some glyphs and Gameface can render inherited colours as black.
-function iconButton(name, path) {
-    const button = node('button', 'BattleConquestGarage_icon BattleConquestGarage_' + name, heading);
+function icon(button, path) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
@@ -41,6 +40,10 @@ function iconButton(name, path) {
     shape.setAttribute('fill-rule', 'evenodd');
     svg.appendChild(shape);
     button.appendChild(svg);
+}
+function iconButton(name, path) {
+    const button = node('button', 'BattleConquestGarage_icon BattleConquestGarage_' + name, heading);
+    icon(button, path);
     return button;
 }
 const website = iconButton('website', 'M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22 M3.06 11A9 9 0 0 1 8 3.94Q6.2 7 6 11Z M8 11Q8.4 5 12 3Q15.6 5 16 11Z M18 11Q17.8 7 16 3.94A9 9 0 0 1 20.94 11Z M3.06 13H6Q6.2 17 8 20.06A9 9 0 0 1 3.06 13Z M8 13H16Q15.6 19 12 21Q8.4 19 8 13Z M18 13H20.94A9 9 0 0 1 16 20.06Q17.8 17 18 13Z');
@@ -52,6 +55,7 @@ const link = node('button', 'BattleConquestGarage_link', content);
 const selectedStatus = node('p', 'BattleConquestGarage_muted', content);
 const picker = node('div', 'BattleConquestGarage_picker', content);
 const choose = node('button', 'BattleConquestGarage_choose', picker);
+icon(choose, 'M3 8L6 5L12 11L18 5L21 8L12 17Z');
 choose.setAttribute('aria-haspopup', 'listbox');
 choose.setAttribute('aria-expanded', 'false');
 // A body-level popup escapes both the card and the shared column's clipping.
@@ -109,12 +113,19 @@ action(website, () => { hideOptions(); send('website'); });
 action(details, () => send('details'));
 action(reload, () => send('reload'));
 action(link, () => send(state.running ? 'cancel' : 'link'));
-action(choose, () => {
-    const open = options.style.display === 'none';
-    options.style.display = open ? '' : 'none';
-    choose.setAttribute('aria-expanded', String(open));
-    if (open) { options.scrollTop = 0; placeOptions(); if (options.firstChild) options.firstChild.focus(); }
-});
+function focusOption(item) {
+    item.focus();
+    const rect = item.getBoundingClientRect(), viewport = options.getBoundingClientRect();
+    if (rect.top < viewport.top || rect.height > viewport.height) options.scrollTop += rect.top - viewport.top;
+    else if (rect.bottom > viewport.bottom) options.scrollTop += rect.bottom - viewport.bottom;
+}
+function openOptions() {
+    options.style.display = '';
+    choose.setAttribute('aria-expanded', 'true');
+    placeOptions();
+    if (options.style.display !== 'none') focusOption(options.querySelector('[aria-selected="true"]') || options.firstChild);
+}
+action(choose, () => options.style.display === 'none' ? openOptions() : hideOptions());
 function stop(event) { event.stopPropagation(); }
 function keyboardMode() { for (const item of [root, options]) item.classList.add('BattleConquestGarage__keyboard'); }
 document.addEventListener('keydown', keyboardMode, true);
@@ -128,14 +139,12 @@ function keyboard(event) {
         hideOptions(); choose.focus(); event.preventDefault();
     } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.keyCode === 38 || event.keyCode === 40)
             && (picker.contains(event.target) || options.contains(event.target))) {
-        const items = Array.from(options.querySelectorAll('[role="option"]'));
-        let index = items.indexOf(document.activeElement);
-        index = (index + ((event.key === 'ArrowUp' || event.keyCode === 38) ? -1 : 1) + items.length) % items.length;
-        if (items[index]) {
-            options.style.display = ''; choose.setAttribute('aria-expanded', 'true'); placeOptions(); items[index].focus();
-            const rect = items[index].getBoundingClientRect(), viewport = options.getBoundingClientRect();
-            if (rect.top < viewport.top) options.scrollTop -= viewport.top - rect.top;
-            else if (rect.bottom > viewport.bottom) options.scrollTop += rect.bottom - viewport.bottom;
+        if (choose.disabled || picker.style.display === 'none') return;
+        if (options.style.display === 'none' || picker.contains(event.target)) openOptions();
+        else {
+            const items = Array.from(options.querySelectorAll('[role="option"]'));
+            const step = event.key === 'ArrowUp' || event.keyCode === 38 ? -1 : 1;
+            focusOption(items[(items.indexOf(document.activeElement) + step + items.length) % items.length]);
         }
         event.preventDefault();
     } else if (event.key === 'Tab' || event.keyCode === 9) {
@@ -314,7 +323,9 @@ function render(data) {
             const title = row.title + (row.game_mode ? ` [${label(row.game_mode)}]` : '') + (row.status ? ` — ${row.status}` : '');
             const button = node('button', '', parent, title);
             button.setAttribute('role', 'option');
-            button.setAttribute('aria-selected', String(Boolean(data.selected && row.key === data.selected.key)));
+            const selected = Boolean(data.selected && row.key === data.selected.key);
+            button.setAttribute('aria-selected', String(selected));
+            if (selected) icon(button, 'M2 12L5 9L10 14L19 5L22 8L10 20Z');
             action(button, () => { hideOptions(); choose.focus(); send('select', row.key); });
         }
         option({key: '', title: label('Choose an objective')}, options);

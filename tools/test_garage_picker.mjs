@@ -42,6 +42,13 @@ try {
         const card = page.locator('.BattleConquestGarage');
         const choose = card.locator('.BattleConquestGarage_choose');
         const options = page.getByRole('listbox');
+        const rows = page.getByRole('option');
+        const focused = index => rows.nth(index).evaluate(el => {
+            const r = el.getBoundingClientRect(), menu = el.closest('[role="listbox"]').getBoundingClientRect();
+            return el === document.activeElement && r.top >= menu.top - 1 && r.bottom <= menu.bottom + 1;
+        });
+        const arrow = () => choose.locator('svg').evaluate(el => getComputedStyle(el).transform);
+        assert.equal(await arrow(), 'none');
         assert.equal(await card.locator('.BattleConquestGarage_content').evaluate(el => el.scrollHeight > el.clientHeight), false,
             'a normal objective uses available height without a nested text scroller');
         const before = await card.boundingBox();
@@ -66,9 +73,48 @@ try {
         assert.equal(await page.evaluate(() => commands.at(-1).selection), 'individual:1');
         assert.equal(await options.count(), 0);
 
-        await page.evaluate(() => update({choices: Array.from({length: 50}, (_, i) =>
+        await page.evaluate(() => {
+            const choices = Array.from({length: 30}, (_, i) => ({
+                key: `individual:${i + 1}`, title: `${payload.language === 'fr' ? 'Objectif' : 'Objective'} ${i + 1}`}));
+            update({choices, selected: choices[26]});
+        });
+        const selections = () => page.evaluate(() => commands.filter(command => command.action === 'select').length);
+        const saved = await selections();
+        const sharedScroll = await page.evaluate(() => scrolls());
+        for (const key of ['click', 'ArrowUp', 'ArrowDown', 'Enter']) {
+            if (key === 'click') await choose.click();
+            else await page.keyboard.press(key);
+            assert.ok(await focused(27), `${key} opens on the 27th objective`);
+            assert.notEqual(await arrow(), 'none');
+            assert.equal(await rows.nth(27).getAttribute('aria-selected'), 'true');
+            assert.equal(await rows.nth(27).locator('svg').count(), 1);
+            await page.keyboard.press('ArrowUp');
+            assert.ok(await focused(26));
+            assert.equal(await rows.nth(26).getAttribute('aria-selected'), 'false');
+            const styles = await rows.evaluateAll(items => items.slice(26, 28).map(el => {
+                const style = getComputedStyle(el);
+                return [style.backgroundColor, style.borderTopColor];
+            }));
+            assert.notEqual(styles[0][0], styles[1][0], 'the selection remains distinct from keyboard focus');
+            assert.equal(styles[0][1], 'rgb(234, 197, 110)');
+            await page.keyboard.press('Escape');
+            assert.equal(await choose.evaluate(el => el === document.activeElement), true);
+            assert.equal(await arrow(), 'none');
+            assert.equal(await selections(), saved);
+        }
+        assert.deepEqual(await page.evaluate(() => scrolls()), sharedScroll);
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        assert.equal(await selections(), saved + 1);
+        assert.equal(await page.evaluate(() => commands.at(-1).selection), 'individual:28');
+        assert.equal(await options.count(), 0);
+
+        await page.evaluate(() => update({selected: null, choices: Array.from({length: 50}, (_, i) =>
             ({key: `individual:${i}`, title: `Objective ${i}`}))}));
         await choose.click();
+        assert.ok(await focused(0), 'without a selection the empty choice is visible and focused');
+        assert.equal(await page.getByRole('option', {selected: true}).count(), 0);
         assert.equal(await options.evaluate(el => el.scrollHeight > el.clientHeight), true);
         const scrolling = await page.evaluate(() => scrolls());
         for (const gameface of [false, true]) {
@@ -126,10 +172,16 @@ try {
             for (const el of document.querySelectorAll('.BattleConquestGarage, .BattleConquestGarage_content, .BattleConquestGarage_column')) el.scrollTop = 0;
         });
 
-        await choose.click();
-        await page.evaluate(() => update({busy: true}));
-        assert.equal(await options.count(), 0, 'a busy snapshot closes the menu');
-        await page.evaluate(() => update({busy: false}));
+        for (const flag of ['busy', 'blocked']) {
+            await choose.click();
+            await page.evaluate(flag => update({[flag]: true}), flag);
+            assert.ok(await choose.isDisabled());
+            assert.equal(await arrow(), 'none');
+            assert.equal(await choose.locator('svg path').evaluate(el => getComputedStyle(el).fill), 'rgb(140, 137, 129)');
+            await choose.dispatchEvent('keydown', {key: 'ArrowUp'});
+            assert.equal(await options.count(), 0, `${flag} closes the menu and prevents reopening`);
+            await page.evaluate(flag => update({[flag]: false}), flag);
+        }
         await choose.click();
         await page.evaluate(() => update({scope: 'B'}));
         assert.equal(await options.count(), 0, 'an account/link scope change closes the menu');

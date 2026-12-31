@@ -118,7 +118,7 @@ try {
         assert.deepEqual(await page.getByRole('option').locator('.BattleConquestGarage_buttonText')
             .evaluateAll(items => items.map(el => getComputedStyle(el).color)),
             Array(3).fill(titleColor));
-        await page.keyboard.press('ArrowDown');
+        assert.ok(await page.getByRole('option', {selected: true}).evaluate(el => el === document.activeElement));
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
         assert.equal(await page.evaluate(() => lastAction().selection), 'session:2');

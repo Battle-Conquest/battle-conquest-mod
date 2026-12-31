@@ -46,6 +46,17 @@
 .BattleConquestGarage_content p { margin: 4rem 0; }
 .BattleConquestGarage_picker { position: relative; margin-bottom: 8rem; }
 .BattleConquestGarage_choose { width: 100%; }
+.BattleConquestGarage .BattleConquestGarage_choose,
+.BattleConquestGarage_options button[aria-selected="true"] { position: relative; padding-right: 30rem; }
+.BattleConquestGarage_choose svg, .BattleConquestGarage_options button svg {
+    position: absolute; right: 7rem; top: 50%; margin-top: -8rem;
+    width: 16rem; height: 16rem; pointer-events: none;
+}
+.BattleConquestGarage_choose[aria-expanded="true"] svg { transform: rotate(180deg); }
+.BattleConquestGarage_choose:disabled svg path { fill: #8c8981; }
+.BattleConquestGarage_options button[aria-selected="true"] { background: #514124; }
+.BattleConquestGarage_options button[aria-selected="true"]:hover { background: #654f2b; }
+.BattleConquestGarage_options button svg path { fill: #eac56e; }
 .BattleConquestGarage_options {
     position: absolute; z-index: 2147483647; overflow-y: auto; overflow-x: hidden;
     background: #24231f; box-sizing: border-box; pointer-events: auto;

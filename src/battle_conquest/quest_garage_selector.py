@@ -2,7 +2,7 @@
 from battle_conquest import tournament_tracking as tracking
 from battle_conquest.i18n import tr
 from battle_conquest.quest_garage_text import clean
-from battle_conquest.quest_garage_widgets import caption
+from battle_conquest.quest_garage_widgets import caption, place
 
 
 def selected_key(data):
@@ -68,6 +68,32 @@ def select(panel, key):
     garage.save(selection=key)
 
 
+def focus_role(content, node, role):
+    place(content.focus_bar, 0, node.position[1])
+    content.focus_bar.height = node.height
+    return 'primary_hover' if role == 'primary' else 'hover'
+
+
+def move_focus(panel, step):
+    content = panel.content
+    rows = content.targets
+    index = next(i for i, row in enumerate(rows) if row[3] == content.focus)
+    previous, _, old_role, _ = rows[index]
+    current, _, role, content.focus = rows[(index + step) % len(rows)]
+    panel.styles[id(previous)] = old_role
+    panel.styles[id(current)] = focus_role(content, current, role)
+    # A pointer press on the old list must not commit after keyboard scrolling.
+    changed = [previous, current]
+    if panel.pressed and id(panel.pressed[0]) in content.target_ids:
+        changed.append(panel.pressed[0])
+        panel.pressed = None
+    if id(panel.hovered) in content.target_ids:
+        changed.append(panel.hovered)
+        panel.hovered = None
+    panel.restyle(changed)
+    reveal(panel)
+
+
 def key_event(panel, event):
     import Keys
     if not event.isKeyDown() or event.key not in (Keys.KEY_ESCAPE, Keys.KEY_RETURN,
@@ -76,20 +102,21 @@ def key_event(panel, event):
     content = panel.content
     if event.key == Keys.KEY_ESCAPE:
         toggle(panel)
+    elif id(panel.selector) in panel.disabled:
+        return True
     elif event.key == Keys.KEY_RETURN:
         if reveal(panel):
             select(panel, content.focus)
             panel.render(panel.garage)
     else:
-        keys = [key for node, command, role, key in content.targets if command == 'select']
-        index = keys.index(content.focus) if content.focus in keys else 0
-        content.focus = keys[(index + (1 if event.key == Keys.KEY_DOWNARROW else -1)) % len(keys)]
-        panel.render(panel.garage)
+        move_focus(panel, 1 if event.key == Keys.KEY_DOWNARROW else -1)
     return True
 
 
 def bind(panel, editable):
     content = panel.content
+    if content.focus_bar is not None:
+        content.focus_bar.visible = editable
     actions = {'manage': panel.edit, 'mode': panel.garage.toggle_mode,
                'battle': lambda: expand(panel), 'next': lambda: advance(panel)}
     for node, command, role, key in content.targets:
@@ -97,7 +124,7 @@ def bind(panel, editable):
             panel.disabled.add(id(node))
             role = 'disabled'
         elif command == 'select' and key == content.focus:
-            role = 'primary_hover' if role == 'primary' else 'hover'
+            role = focus_role(content, node, role)
         panel.styles[id(node)] = role
         action = (lambda value=key: select(panel, value)) if command == 'select' else actions[command]
         panel.actions.append((node, action))
