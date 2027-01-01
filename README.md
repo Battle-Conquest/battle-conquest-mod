@@ -5,6 +5,10 @@ your battle results to the site for supported modes, including Random Battles
 and Onslaught, even if you skip the results screen. The garage card shows
 progress for quests, challenges, Battle FFA, tournaments and the map.
 
+Maintained by [Rayman223](https://github.com/Rayman223). The battle capture
+code is derived from [unicum.gg-mod](https://github.com/unicum-gg/unicum.gg-mod).
+See [NOTICE](NOTICE) for attribution.
+
 ## Install
 
 1. Link your Wargaming account on [Battle-Conquest](https://battle-conquest.eu).
